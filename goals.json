@@ -1,0 +1,8 @@
+{
+  "goals": [
+    {"id": "total",     "label": "Screen time under 5h",          "metric": "total_min",     "max": 300},
+    {"id": "latenight", "label": "Under 30 min after 11pm",       "metric": "late_min",      "max": 30},
+    {"id": "games",     "label": "Games under 1h",                "metric": "cat:Games",     "max": 60},
+    {"id": "social",    "label": "Social / video under 1.5h",     "metric": "cat:Social",    "max": 90}
+  ]
+}

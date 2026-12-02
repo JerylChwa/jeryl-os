@@ -1,0 +1,9 @@
+# Personal data: never commit
+raw/
+*.db
+*.db-journal
+dashboard.html
+apps.json
+_to_delete/
+.DS_Store
+__pycache__/
