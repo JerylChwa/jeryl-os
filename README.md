@@ -81,6 +81,13 @@ Day to day:
 ```
 Logs: `logs/fetch.log`.
 
+## Keeping personal data out of this public repo
+All personal data (`raw/`, `screentime.db`, `dashboard.html`, `apps.json`, `logs/`) stays local and is git-ignored. Git hooks in `.githooks/` add a second layer: they block commits or pushes that force-add private files, add binaries or files over 1 MB, or contain personal identifiers (your app names, device IDs, email, home path) in code or commit messages. The identifier list is built from your local private files when the hooks run, so it is never committed. Enable the hooks once per clone:
+```bash
+git config core.hooksPath .githooks
+```
+Rules for contributors (and Claude) are in `CLAUDE.md`.
+
 ## Constraints and known issues
 
 - **About 4 weeks of retention.** iOS/Biome only keeps roughly 28 days. The daily fetch covers this as long as the Mac is awake and logged in at least once every few weeks.
