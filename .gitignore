@@ -4,6 +4,7 @@ raw/
 *.db-journal
 dashboard.html
 apps.json
+CLAUDE.local.md
 _to_delete/
 .DS_Store
 __pycache__/
