@@ -5,6 +5,7 @@ raw/
 dashboard.html
 apps.json
 CLAUDE.local.md
-_to_delete/
 .DS_Store
 __pycache__/
+bin/
+logs/

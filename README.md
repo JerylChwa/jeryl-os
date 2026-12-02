@@ -8,7 +8,9 @@ A personal operating system for tracking phone usage, habits and goals over time
 iPhone ──(iCloud, automatic, periodic)──▶ Mac Biome store
    ~/Library/Biome/streams/restricted/App.InFocus/remote/<device-uuid>/
                 │
-                │  sync.sh — MANUAL copy (needs Terminal Full Disk Access)
+                │  bin/jeryl-os-fetch — copies new/changed files only
+                │  (launchd: daily at 12:00 + on demand from dashboard.sh;
+                │   the ONLY program with Full Disk Access)
                 ▼
           raw/remote/…  + raw/sync.db
                 │
@@ -24,8 +26,13 @@ iPhone ──(iCloud, automatic, periodic)──▶ Mac Biome store
 ### 1. iPhone → Mac (Apple)
 With **Screen Time → Share Across Devices** turned on for both the iPhone and the Mac, iOS syncs app-focus events to the Mac's Biome store over iCloud. Each synced device has its own folder named by UUID. The iPhone's folder is identified using `sync.db` (`DevicePeer` table, `platform = 2`). Syncing happens periodically rather than in real time, so the Mac may be hours behind the phone.
 
-### 2. Biome → `raw/` (manual)
-`~/Library/Biome` is a protected location. Rather than giving tools Full Disk Access, `sync.sh` (run from Terminal, which has Full Disk Access) copies a snapshot into `raw/`. **Right now this step only runs when it's triggered by hand.**
+### 2. Biome → `raw/` (automatic: daily + on demand)
+`~/Library/Biome` is protected, and macOS has no permission narrower than Full Disk Access (FDA) that can read it. To keep FDA as small as possible, it is granted to one tiny C program, `bin/jeryl-os-fetch` (source: `launchd/fetch_helper.c`), which:
+- takes no arguments or config and runs no other programs; its source and destination paths are fixed at compile time
+- copies only `App.InFocus/remote/` and `sync/sync.db` into `raw/`, and only files that are new or changed (size/mtime), each via temp file + rename
+- never deletes from `raw/`, so files Biome has expired are kept until they are parsed
+
+A launchd LaunchAgent (`local.jeryl-os.fetch`, installed by `launchd/install.sh`) runs it **once a day at 12:00** (or on next wake) as a safety net against Biome's ~28-day retention, and `dashboard.sh` triggers it on demand. Because launchd starts the helper directly, the helper's own FDA grant applies, so Terminal doesn't need FDA. The grant is tied to this exact binary: rebuilding it (only when the `.c` file changes) means granting it again. Parsing and building need no special permissions.
 
 ### 3. Parsing (`parse_biome.py`)
 The Biome files use Apple's undocumented **SEGB v2** container. The layout below was worked out from hex dumps:
@@ -61,15 +68,23 @@ This step reads `screentime.db` and `goals.json`, then fills `dashboard_template
 - a placeholder for manual habits (not wired up yet)
 
 ### Run it
+One-time setup:
 ```bash
-./sync.sh            # copy → parse → build
-open dashboard.html
+./launchd/install.sh   # build bin/jeryl-os-fetch + install the daily job
+# then: System Settings → Privacy & Security → Full Disk Access → add bin/jeryl-os-fetch
 ```
+Day to day:
+```bash
+./dashboard.sh             # fetch → parse → build → open
+./dashboard.sh --no-fetch  # rebuild from what's already in raw/
+./launchd/install.sh uninstall
+```
+Logs: `logs/fetch.log`.
 
 ## Constraints and known issues
 
-- **Manual sync.** Nothing runs on a schedule yet.
-- **About 4 weeks of retention.** iOS/Biome only keeps roughly 28 days. Any history not snapshotted in time is lost, so automating the sync is urgent.
+- **About 4 weeks of retention.** iOS/Biome only keeps roughly 28 days. The daily fetch covers this as long as the Mac is awake and logged in at least once every few weeks.
+- **`raw/` only grows.** It keeps expired Biome files on purpose (about 165 MB per month, mostly other devices). Pruning already-parsed files is a later task.
 - **Reverse-engineered format.** One header field is still unknown, and an iOS update could change the format without warning. There are no tests yet.
 - **Approximate sessions.** A focus event with no matching unfocus is dropped, and any session over 4 hours is discarded. Totals haven't been checked against Settings → Screen Time yet.
 - **"App switches" is not the same as phone pickups.** It counts every focus change.
