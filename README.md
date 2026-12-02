@@ -1,6 +1,6 @@
-# personal-tracker
+# jeryl-os
 
-A personal dashboard for tracking phone usage, habits and goals over time. It starts with iPhone Screen Time, which is the part that works today.
+A personal operating system for tracking phone usage, habits and goals over time. It starts with iPhone Screen Time, which is the part that works today.
 
 ## How it works today
 
