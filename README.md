@@ -46,7 +46,9 @@ Protobuf fields observed in the payload:
 | 6 | bundle ID (e.g. `com.apple.mobilesafari` = Safari) |
 | 9 / 10 | app version / build |
 
-Events are paired (focus → unfocus) into **sessions**. Because a phone shows one app at a time, a new focus event replaces whichever app was open before.
+Events are paired (focus → unfocus) into **sessions**. Because a phone shows one app at a time, a new focus event replaces whichever app was open before. When an unfocus and a focus share the same timestamp (about 4k times a month), the unfocus is processed first; getting this order wrong silently drops about 30% of sessions.
+
+Ingest is **incremental**: `events` is permanent and unique on `(device, ts, bundle, is_start)` (`INSERT OR IGNORE`), `files` records each source file's size/mtime so unchanged files are skipped, `ingest_runs` logs every run, and `sessions` is rebuilt from the full event history each time. A v0.1 database is migrated automatically.
 
 ### 4. Dashboard (`build_dashboard.py`)
 This step reads `screentime.db` and `goals.json`, then fills `dashboard_template.html` with a JSON blob to produce `dashboard.html`. The dashboard shows:
@@ -68,7 +70,6 @@ open dashboard.html
 
 - **Manual sync.** Nothing runs on a schedule yet.
 - **About 4 weeks of retention.** iOS/Biome only keeps roughly 28 days. Any history not snapshotted in time is lost, so automating the sync is urgent.
-- **Full rebuild every run.** `parse_biome.py` drops the tables and re-creates them, so it can't keep history beyond what's currently in `raw/`.
 - **Reverse-engineered format.** One header field is still unknown, and an iOS update could change the format without warning. There are no tests yet.
 - **Approximate sessions.** A focus event with no matching unfocus is dropped, and any session over 4 hours is discarded. Totals haven't been checked against Settings → Screen Time yet.
 - **"App switches" is not the same as phone pickups.** It counts every focus change.
@@ -79,7 +80,7 @@ open dashboard.html
 
 ## Next steps
 
-1. **Incremental ingest.** Keep `events` permanently and de-duplicate on `(device, ts, bundle, is_start)` so history builds up past 28 days.
+1. ~~Incremental ingest~~ (done in v0.2)
 2. **Automate.** A launchd job that runs `sync.sh` hourly.
 3. **Validate.** Compare daily totals with Settings → Screen Time, tune the session-pairing rules, and add parser tests using a small fixture file.
 4. **API and frontend.** A local server (FastAPI/Express) serving JSON from SQLite, plus a proper frontend with date-range selection.

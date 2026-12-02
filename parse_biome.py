@@ -5,6 +5,9 @@ SEGB v2 layout (reverse-engineered):
   data region starts at 0x20; each record = u32 crc, u32 ?, protobuf payload, padded to 4B
   trailer at end of file: entry_count x 16B, listed backwards from EOF:
       u32 end_offset (relative to 0x20), u32 state (1 = written), f64 timestamp
+Ingest is incremental: events are kept forever (unique on device, ts, bundle, is_start);
+unchanged files are skipped; sessions are rebuilt from the full event history.
+
 Protobuf fields seen: 1=transition reason, 3=is_start(1)/end(0),
   4=timestamp (f64, Mac absolute time), 6=bundle id, 9=version, 10=build
 """
@@ -55,43 +58,75 @@ def parse_file(path):
                    is_start=int(pb.get(3, 0)),
                    reason=pb[1].decode(errors="replace") if 1 in pb else None)
 
-def main():
-    peers = {}
-    sdb = os.path.join(RAW, "sync.db")
-    if os.path.exists(sdb):
-        for dev, model, plat in sqlite3.connect(sdb).execute(
-                "select device_identifier, model, platform from DevicePeer"):
-            peers[dev] = (model, plat)
-    con = sqlite3.connect(DB)
-    con.executescript("""
-      drop table if exists events; drop table if exists sessions; drop table if exists devices;
-      create table devices(device text primary key, os_build text, platform int);
-      create table events(device text, ts real, bundle text, is_start int, reason text);
-    """)
-    con.executemany("insert into devices values(?,?,?)", [(d, m, p) for d, (m, p) in peers.items()])
-    rdir = os.path.join(RAW, "remote")
-    for dev in sorted(os.listdir(rdir)):
-        rows = []
-        for fn in os.listdir(os.path.join(rdir, dev)):
-            p = os.path.join(rdir, dev, fn)
-            if os.path.isfile(p):
-                rows += [(dev, e["ts"], e["bundle"], e["is_start"], e["reason"]) for e in parse_file(p)]
-        con.executemany("insert into events values(?,?,?,?,?)", rows)
-        print(f"{dev}: {len(rows)} events, platform={peers.get(dev, ('?','?'))[1]}")
-    # pair start/end events into sessions per device
+SCHEMA = """
+create table if not exists devices(device text primary key, os_build text, platform int);
+create table if not exists events(device text, ts real, bundle text, is_start int, reason text);
+create table if not exists files(path text primary key, size int, mtime real, n_events int, parsed_at real);
+create table if not exists ingest_runs(run_at real, files_seen int, files_parsed int, new_events int);
+"""
+
+def migrate(con):
+    con.executescript(SCHEMA)
+    # v0.1 databases had no uniqueness: dedupe once, then enforce it
+    if not con.execute("select 1 from sqlite_master where name='events_uniq'").fetchone():
+        con.execute("""delete from events where rowid not in (
+                         select min(rowid) from events group by device, ts, bundle, is_start)""")
+        con.execute("create unique index events_uniq on events(device, ts, bundle, is_start)")
+    con.execute("create index if not exists events_dev_ts on events(device, ts)")
+
+def build_sessions(con):
+    """Derived table: rebuilt from the full event history every run."""
+    con.execute("drop table if exists sessions")
     con.execute("create table sessions(device text, bundle text, start real, end real, secs real)")
     for (dev,) in con.execute("select distinct device from events").fetchall():
-        open_ = {}
-        sess = []
-        for ts, b, st in con.execute("select ts,bundle,is_start from events where device=? order by ts", (dev,)):
+        # ends (is_start=0) before starts at the same ts: app A closes, then app B opens.
+        # ~4k ties per month; getting this wrong drops ~30% of sessions.
+        open_, sess = {}, []
+        for ts, b, st in con.execute("select ts,bundle,is_start from events where device=? order by ts, is_start", (dev,)):
             if st:
                 open_ = {b: ts}  # only one app in focus at a time on a phone
             elif b in open_:
                 s = open_.pop(b)
                 if 0 < ts - s < 4*3600: sess.append((dev, b, s, ts, ts - s))
         con.executemany("insert into sessions values(?,?,?,?,?)", sess)
+
+def main():
+    import time
+    con = sqlite3.connect(DB)
+    migrate(con)
+
+    sdb = os.path.join(RAW, "sync.db")
+    if os.path.exists(sdb):
+        peers = sqlite3.connect(sdb).execute("select device_identifier, model, platform from DevicePeer").fetchall()
+        con.executemany("insert or replace into devices values(?,?,?)", peers)
+
+    known = {p: (s, m) for p, s, m in con.execute("select path, size, mtime from files")}
+    rdir = os.path.join(RAW, "remote")
+    seen = parsed = new = 0
+    for dev in sorted(os.listdir(rdir)):
+        for fn in sorted(os.listdir(os.path.join(rdir, dev))):
+            p = os.path.join(rdir, dev, fn)
+            if not os.path.isfile(p): continue
+            seen += 1
+            rel = f"{dev}/{fn}"
+            st = os.stat(p)
+            if known.get(rel) == (st.st_size, st.st_mtime): continue  # unchanged since last run
+            rows = [(dev, e["ts"], e["bundle"], e["is_start"], e["reason"]) for e in parse_file(p)]
+            before = con.total_changes
+            con.executemany("insert or ignore into events values(?,?,?,?,?)", rows)
+            added = con.total_changes - before
+            con.execute("insert or replace into files values(?,?,?,?,?)",
+                        (rel, st.st_size, st.st_mtime, len(rows), time.time()))
+            parsed += 1; new += added
+
+    build_sessions(con)
+    con.execute("insert into ingest_runs values(?,?,?,?)", (time.time(), seen, parsed, new))
     con.commit()
-    print("sessions:", con.execute("select count(*) from sessions").fetchone()[0])
+    tot, lo, hi = con.execute("select count(*), min(ts), max(ts) from events").fetchone()
+    fmt = lambda t: time.strftime("%Y-%m-%d", time.localtime(t)) if t else "-"
+    print(f"files: {seen} seen, {parsed} parsed | new events: {new} | "
+          f"total events: {tot} ({fmt(lo)} -> {fmt(hi)}) | "
+          f"sessions: {con.execute('select count(*) from sessions').fetchone()[0]}")
 
 if __name__ == "__main__":
     main()
