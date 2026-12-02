@@ -26,12 +26,13 @@ REPO = subprocess.run(["git", "rev-parse", "--show-toplevel"],
 
 BLOCKED_PATHS = [
     "raw/*", "logs/*", "bin/*", "*.db", "*.db-*", "*.sqlite*", "*.csv", "*.log",
-    "dashboard.html", "apps.json", "CLAUDE.local.md", "*.local.md", ".env*",
+    "dashboard.html", "apps.json", ".screenshots/*", "CLAUDE.local.md", "*.local.md", ".env*",
 ]
 MAX_BYTES = 1_000_000
 # Terms that appear in this repo for reasons unrelated to your usage
-# (e.g. "Claude" in Co-Authored-By trailers), so never block them.
-ALLOWED_TERMS = {"claude"}
+# (e.g. "Claude" in Co-Authored-By trailers, "Chrome" as the screenshot tool),
+# so never block them. Their bundle IDs are still blocked.
+ALLOWED_TERMS = {"claude", "chrome"}
 NOREPLY = re.compile(r"noreply", re.I)
 
 
