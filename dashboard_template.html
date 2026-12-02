@@ -36,7 +36,7 @@ svg text{fill:var(--mute);font-size:10px}
   <div class="card kpi c3"><div class="l">Goals hit · last 7 days</div><div><span class="v" id="k4"></span></div></div>
 
   <div class="card c8"><h2>Daily screen time</h2><div id="daily"></div>
-    <div class="legend" id="dlegend"></div></div>
+    <div class="legend" id="dlegend"></div><p class="sub" style="margin:8px 0 0">Faded bars are partial days (data starts or ends mid-day) and are left out of averages and goals.</p></div>
   <div class="card c4 insight"><h2>What the data says</h2><div id="insights"></div></div>
 
   <div class="card c5"><h2>Top apps <span class="tabs"><button data-r="7" class="on">7 days</button><button data-r="all">All</button></span></h2><div id="apps"></div></div>
@@ -59,7 +59,7 @@ const CAT={Games:"#e0675f",Social:"#c77dff",Messaging:"#4fbf8a",Career:"#7aa2ff"
 const fmt=m=>m>=60?`${Math.floor(m/60)}h ${String(m%60).padStart(2,"0")}m`:`${m}m`;
 const $=id=>document.getElementById(id);
 function delta(el,cur,prev){if(!prev)return;const p=Math.round(100*(cur-prev)/prev);el.textContent=(p>0?"▲ ":"▼ ")+Math.abs(p)+"% vs prior wk";el.className="delta "+(p>0?"up":"down")}
-$("range").textContent=`iPhone · ${D.range[0]} → ${D.range[1]}`;$("gen").textContent="Updated "+D.generated;
+$("range").textContent=`iPhone · ${D.range[0]} → ${D.range[1]}`;$("gen").textContent=`Data through ${D.data_through} · built ${D.generated}`;
 $("k1").textContent=fmt(D.avg7);delta($("k1d"),D.avg7,D.avg_prev7);
 $("k2").textContent=fmt(D.late7);delta($("k2d"),D.late7,D.late_prev7);
 $("k3").textContent=D.pickups7;delta($("k3d"),D.pickups7,D.pickups_prev7);
@@ -73,9 +73,9 @@ $("k4").textContent=`${hit}/${tot}`;
  for(let h=0;h<=max/60;h+=2){s+=`<line x1="${pl}" x2="${W}" y1="${y(h*60)}" y2="${y(h*60)}" stroke="#262a33"/><text x="0" y="${y(h*60)+3}">${h}h</text>`}
  const goal=(D.goals.find(g=>g.metric==="total_min")||{}).max;
  days.forEach((d,i)=>{let base=0;const order=Object.keys(CAT);
-  order.forEach(c=>{const v=d.cats[c]||0;if(!v)return;s+=`<rect x="${pl+i*bw+2}" y="${y(base+v)}" width="${bw-4}" height="${y(base)-y(base+v)}" fill="${CAT[c]}" opacity=".9"><title>${d.date} · ${c}: ${fmt(v)}</title></rect>`;base+=v});
-  s+=`<rect x="${pl+i*bw+2}" y="${y(d.total)}" width="${bw-4}" height="${y(0)-y(d.total)}" fill="transparent"><title>${d.date}\nTotal ${fmt(d.total)}\nAfter 11pm ${fmt(d.late)}\nSwitches ${d.pickups}</title></rect>`;
-  if(i%4===0)s+=`<text x="${pl+i*bw}" y="${H-6}">${d.date.slice(5)}</text>`});
+  order.forEach(c=>{const v=d.cats[c]||0;if(!v)return;s+=`<rect x="${pl+i*bw+2}" y="${y(base+v)}" width="${bw-4}" height="${y(base)-y(base+v)}" fill="${CAT[c]}" opacity="${d.partial?.35:.9}"><title>${d.date}${d.partial?" (partial day)":""} · ${c}: ${fmt(v)}</title></rect>`;base+=v});
+  s+=`<rect x="${pl+i*bw+2}" y="${y(d.total)}" width="${bw-4}" height="${y(0)-y(d.total)}" fill="transparent"><title>${d.date}${d.partial?" (partial day)":""}\nTotal ${fmt(d.total)}\nAfter 11pm ${fmt(d.late)}\nSwitches ${d.pickups}</title></rect>`;
+  if((n-1-i)%4===0){const last=i===n-1;s+=`<text x="${last?W:pl+i*bw+bw/2}" y="${H-6}" text-anchor="${last?"end":"middle"}">${d.date.slice(5)}</text>`}});
  if(goal)s+=`<line x1="${pl}" x2="${W}" y1="${y(goal)}" y2="${y(goal)}" stroke="#4fbf8a" stroke-dasharray="4 4"/><text x="${W-60}" y="${y(goal)-4}" style="fill:#4fbf8a">goal ${goal/60}h</text>`;
  $("daily").innerHTML=s+"</svg>";
  $("dlegend").innerHTML=Object.entries(CAT).map(([c,col])=>`<span><i style="background:${col}"></i>${c}</span>`).join("")})();
@@ -100,7 +100,7 @@ $("goals").innerHTML=D.goals.map(g=>`<div class="goal"><div class="t">${g.label}
 // monthly
 $("monthly").innerHTML=`<table><tr><th>Month</th><th>Avg / day</th><th>After 11pm</th><th>Switches / day</th><th>Top app</th></tr>`+
  D.monthly.map(m=>`<tr><td>${m.month}${m.days<20?` <span class="sub">(${m.days}d)</span>`:""}</td><td>${fmt(m.avg_total)}</td><td>${fmt(m.avg_late)}</td><td>${m.avg_pickups}</td><td>${m.top_app}</td></tr>`).join("")+`</table>`;
-$("mnote").textContent="Your phone only keeps ~4 weeks of history. Once the daily collector runs, this table keeps growing so you can compare months.";
+$("mnote").textContent="Your phone only keeps ~4 weeks of history, but jeryl-os saves a copy every day, so this table keeps growing month by month.";
 
 // insights
 (function(){const apps=D.apps7,top=apps[0];const lateShare=Math.round(100*D.late7/Math.max(D.avg7,1));

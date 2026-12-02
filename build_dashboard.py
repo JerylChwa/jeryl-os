@@ -71,8 +71,9 @@ def main():
         if m.startswith("cat:"): return day_cat[d][m[4:]] / 60
         return 0
 
+    partial = {all_days[0], all_days[-1]} if len(all_days) > 2 else set()
     daily = [{"date": d, "total": round(day_total[d]/60), "late": round(day_late[d]/60),
-              "pickups": day_pickups[d],
+              "pickups": day_pickups[d], "partial": d in partial,
               "cats": {c: round(v/60) for c, v in day_cat[d].items()}} for d in all_days]
 
     def top_apps(ds):
@@ -111,7 +112,10 @@ def main():
         goal_out.append({**g, "history": hist[-28:], "streak": streak,
                          "hit_rate_7": round(100*sum(h["ok"] for h in hist[-7:])/max(len(hist[-7:]),1))})
 
-    data = {"generated": dt.datetime.utcfromtimestamp(dt.datetime.utcnow().timestamp() + TZ).strftime("%Y-%m-%d %H:%M"),
+    local = lambda t: dt.datetime.utcfromtimestamp(t + TZ).strftime("%Y-%m-%d %H:%M")
+    data_through = max(e for _, _, e in sessions)
+    data = {"generated": local(dt.datetime.now(dt.timezone.utc).timestamp()),
+            "data_through": local(data_through),
             "range": [all_days[0], all_days[-1]], "daily": daily,
             "avg7": round(sum(day_total[d] for d in last7)/60/max(len(last7),1)),
             "avg_prev7": round(sum(day_total[d] for d in prev7)/60/max(len(prev7),1)),
