@@ -93,7 +93,8 @@ Rules for contributors (and Claude) are in `CLAUDE.md`.
 - **About 4 weeks of retention.** iOS/Biome only keeps roughly 28 days. The daily fetch covers this as long as the Mac is awake and logged in at least once every few weeks.
 - **`raw/` only grows.** It keeps expired Biome files on purpose (about 165 MB per month, mostly other devices). Pruning already-parsed files is a later task.
 - **Reverse-engineered format.** One header field is still unknown, and an iOS update could change the format without warning. There are no tests yet.
-- **Approximate sessions.** A focus event with no matching unfocus is dropped, and any session over 4 hours is discarded. Totals haven't been checked against Settings → Screen Time yet.
+- **Approximate sessions.** A focus event with no matching unfocus is dropped, and any session over 4 hours is discarded. A first check against Screen Time (one day, hour by hour, plus per-app totals) matched within a few minutes per hour.
+- **Up to about a day behind.** The iPhone appears to sync Biome data to the Mac in 128 KB chunks, only once each chunk is full, so the newest hours arrive late. The dashboard fades the incomplete last day and leaves it out of averages. Screen Time on the Mac reads a fresher source; switching to it was considered and deferred, since trends matter more than same-day numbers.
 - **"App switches" is not the same as phone pickups.** It counts every focus change.
 - **No official API.** Apple's Screen Time API (`DeviceActivityReport`) keeps usage data inside a sandboxed extension that can't export it outside the EU, so the Mac Biome route is the only way to get raw data.
 - **SQLite on the Cowork mount** fails with a disk I/O error. Writing the DB elsewhere works (`SCREENTIME_DB=/path/to/db`).
