@@ -14,12 +14,13 @@ Where it lives (all git-ignored, all local only):
 | `screentime.db` | parsed events/sessions |
 | `dashboard.html` | old static export with real numbers (no longer generated; still ignored) |
 | `apps.json` | real app → name/category map (`apps.example.json` is the public stand-in) |
+| `sources.json` | GitHub token for the Coding habit (`sources.example.json` is the stand-in) |
 | `logs/`, `bin/` | fetch logs, compiled helper (contains an absolute path) |
 | `CLAUDE.local.md` | private handoff notes |
 
 Guardrails (`.githooks/`, enabled with `git config core.hooksPath .githooks`):
 - **pre-commit** blocks private paths (even with `git add -f`), binaries, files > 1 MB,
-  and added lines containing personal identifiers
+  and added lines containing personal identifiers or GitHub tokens
 - **commit-msg** scans the commit message the same way
 - **pre-push** re-scans every commit being pushed
 - The identifier list is built at run time from the local private files above, so it

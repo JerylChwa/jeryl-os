@@ -26,7 +26,12 @@ REPO = subprocess.run(["git", "rev-parse", "--show-toplevel"],
 
 BLOCKED_PATHS = [
     "raw/*", "logs/*", "bin/*", "*.db", "*.db-*", "*.sqlite*", "*.csv", "*.log",
-    "dashboard.html", "apps.json", ".screenshots/*", "CLAUDE.local.md", "*.local.md", ".env*",
+    "dashboard.html", "apps.json", "sources.json", ".screenshots/*", "CLAUDE.local.md", "*.local.md", ".env*",
+]
+# Secrets by shape, so a token is blocked wherever it was pasted.
+SECRET_PATTERNS = [
+    (re.compile(r"\bgh[pousr]_[A-Za-z0-9]{30,}"), "a GitHub token"),
+    (re.compile(r"\bgithub_pat_[A-Za-z0-9_]{30,}"), "a GitHub token"),
 ]
 MAX_BYTES = 1_000_000
 # Binary files that are allowed (still subject to MAX_BYTES): open-licence web fonts.
@@ -99,6 +104,7 @@ def personal_terms():
 def scan_text(lines, where, terms, problems):
     pats = [(re.compile(r"(?<![\w.])" + re.escape(t) + r"(?![\w])", re.I), t, why)
             for t, why in terms]
+    pats += [(p, "(hidden)", why) for p, why in SECRET_PATTERNS]
     for loc, line in lines:
         for pat, t, why in pats:
             if pat.search(line):

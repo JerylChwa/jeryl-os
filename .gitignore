@@ -4,6 +4,7 @@ raw/
 *.db-journal
 dashboard.html
 apps.json
+sources.json
 CLAUDE.local.md
 .DS_Store
 __pycache__/
