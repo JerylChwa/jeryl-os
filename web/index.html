@@ -234,7 +234,7 @@ function render(W){
    return td(d,`<button class="tick${missed?" missed":""}" data-d="${d.date}" data-h="${h.id}" aria-pressed="${!!v}" ${d.future?"disabled":""} aria-label="${h.label}, ${dlabel(d.date,{weekday:"long",day:"numeric",month:"long"})}">${v?"✓":""}</button>`)}).join("");
   rows.push(`<tr class="${i===0?"group-start":""}"><th scope="row">${esc(h.label)}<span class="how">${how}</span></th>${cells}<td class="wk">${prog(h)}</td></tr>`)});
  $("board").innerHTML=head+`<tbody>${rows.join("")}</tbody>`;
- document.querySelectorAll(".tick:not(:disabled)").forEach(b=>b.onclick=()=>toggle(b));
+ document.querySelectorAll("button.tick:not(:disabled)").forEach(b=>b.onclick=()=>toggle(b));
 }
 
 async function toggle(b){
