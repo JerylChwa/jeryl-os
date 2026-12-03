@@ -10,6 +10,7 @@ from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import HTMLResponse, JSONResponse
 from pydantic import BaseModel
 
+import backup
 import build_dashboard as bd
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -162,6 +163,18 @@ def refresh():
         _refresh_lock.release()
 
 
+# ---- backups: once a day, checked at startup and hourly ----
+def _backup_loop():
+    while True:
+        try:
+            path = backup.backup_if_due()
+            if path: print(f"{dt.datetime.now():%Y-%m-%d %H:%M} backup written: {path}", flush=True)
+        except Exception as e:  # never let a backup problem take the server down
+            print(f"{dt.datetime.now():%Y-%m-%d %H:%M} backup FAILED: {e}", flush=True)
+        time.sleep(3600)
+
+
 if __name__ == "__main__":
     import uvicorn
+    threading.Thread(target=_backup_loop, daemon=True).start()
     uvicorn.run(app, host="127.0.0.1", port=PORT, log_level="warning")
