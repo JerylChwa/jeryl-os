@@ -145,6 +145,7 @@ A FastAPI application served by uvicorn on `127.0.0.1:8765`. It serves the pages
 | `PATCH /api/habits/{habit}` | rename, change target, archive or restore: `{"label"?, "per_week"?, "archived"?}` |
 | `POST /api/habits/order` | set display order, body `{"ids": [...]}` |
 | `PUT /api/habits/{date}/{habit}` | tick or untick a habit, body `{"done": true}` |
+| `GET /api/history?days=&end=` | habit results per day and per-habit hit rates, for the progress view (`habits.history`) |
 | `POST /api/refresh` | run the fetch agent, wait for it, then parse new files |
 | `GET /docs`, `GET /redoc` | interactive API documentation (Swagger UI, ReDoc) |
 
@@ -199,6 +200,7 @@ The common alternative, a separately built single-page app served by a dev serve
 - one row per habit with its weekly target; click to tick (future days can't be ticked)
 - progress against each target, weekly doom totals, and ‹ › to move between weeks
 - **Edit habits** (or `/#edit`): add, rename, retarget, reorder, archive and restore habits
+- **Progress**, past month (a calendar) or past year (one column per week): each day is greener the more habits were done. Full green means every daily habit was done; weekly habits add green on days they're done but don't count against other days. Hovering a day lists what was done (✓), missed (✗) or not due that day (–), with weekly progress. Below the grid: each habit's hit rate, in days for daily habits and in weeks reaching the target for weekly ones. `?progress=year` opens the year view
 
 **Phone details** (`/details`):
 - last night on a 24-hour dial, with the phone-down and pick-up times
