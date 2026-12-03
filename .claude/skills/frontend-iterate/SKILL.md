@@ -1,6 +1,6 @@
 ---
 name: frontend-iterate
-description: See and iterate on how the jeryl-os dashboard actually looks in a browser, using real screenshots at desktop and phone width. Use whenever the user asks how the dashboard (or any HTML page in this repo) looks, reports a visual problem, asks for a design/layout/styling/chart change, or when you've changed dashboard_template.html, build_dashboard.py output or other front-end code and need to check the result visually before reporting back.
+description: See and iterate on how the jeryl-os pages actually look in a browser, using real screenshots at desktop and phone width. Use whenever the user asks how the week board, details page or any HTML page in this repo looks, reports a visual problem, asks for a design/layout/styling/chart change, or when you've changed web/, static/style.css, metrics.py output or other front-end code and need to check the result visually before reporting back.
 ---
 
 # Front-end iteration with screenshots
@@ -10,25 +10,27 @@ build → screenshot → look → change → screenshot again → compare.
 
 ## Tools
 
-- The live dashboard is served by `server.py` at http://127.0.0.1:8765 (always running via
-  launchd); screenshot that URL. It reads the template on every request, so template edits
-  show up on reload with no rebuild. Restart the server after changing Python code.
-- Static fallback: `./dashboard.sh --no-fetch --no-open` bakes `dashboard.html`
-- Screenshot: `.claude/skills/frontend-iterate/screenshot.sh [page] [desktop|mobile|both] [label]`
-  - defaults: `dashboard.html`, `desktop`, label `current`
+- The pages are served by `server.py` (always running via launchd):
+  - http://127.0.0.1:8765/ week board (`web/index.html`); `?week=YYYY-MM-DD` for another week
+  - http://127.0.0.1:8765/details phone details (`web/details.html`)
+  Pages and `static/style.css` are read on every request, so edits show up on reload.
+  Restart the server after changing Python code:
+  `launchctl kickstart -k gui/$(id -u)/local.jeryl-os.server`
+- Screenshot: `.claude/skills/frontend-iterate/screenshot.sh [url] [desktop|mobile|both] [label]`
+  - defaults: http://127.0.0.1:8765/, `desktop`, label `current`
   - writes `.screenshots/<label>-desktop.png` (1400×2000) and
     `.screenshots/<label>-mobile-1..3.png` (true 390px phone width, in 1400px sections)
   - then open each image with the Read tool to see it
 
 ## Workflow
 
-1. **Baseline.** Rebuild, then screenshot with label `before` (or the step name). Look at
+1. **Baseline.** Screenshot with label `before` (or the step name). Look at
    every image before changing anything, and note what is actually wrong. The user views the
    dashboard on a laptop browser, so desktop is the default; only check phone width (`mobile`)
    when asked.
-2. **Change** the template/CSS/build script. Keep changes small enough that a screenshot can
+2. **Change** the page, CSS or `metrics.py`. Keep changes small enough that a screenshot can
    confirm or refute each one.
-3. **Verify.** Rebuild, screenshot with a new label (`after`, `after-2`, ...) and compare with
+3. **Verify.** Screenshot with a new label (`after`, `after-2`, ...) and compare with
    the baseline. Check for regressions elsewhere on the page, not only the part you changed.
 4. **Iterate** until it's right, up to about 3 rounds; then report back, rather than going
    around in circles on a subjective call.
@@ -48,6 +50,6 @@ external service. See `CLAUDE.md`.
 
 - Headless Chrome won't make a window narrower than 500px. The script works around this
   with a 390px iframe; don't "simplify" it back to `--window-size=390,...`.
-- `dashboard.html` is a static snapshot: rebuild it after changing the template or
-  `build_dashboard.py`, or the screenshot shows the old version. Prefer the live URL.
+- To see a ticked habit, tick it through the API (`PUT /api/habits/{date}/{habit}`) and
+  untick or delete it afterwards: ticks are the owner's real data.
 - Requires Google Chrome in /Applications.

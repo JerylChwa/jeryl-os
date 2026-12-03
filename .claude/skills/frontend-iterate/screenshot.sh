@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # Screenshot a local HTML page with headless Chrome, at desktop and/or phone width.
 #   screenshot.sh [page.html|http://url] [desktop|mobile|both] [label]
-# Defaults: dashboard.html, desktop, "current". Writes .screenshots/<label>-desktop.png
+# Defaults: http://127.0.0.1:8765/, desktop, "current". Writes .screenshots/<label>-desktop.png
 # and <label>-mobile-1..3.png
 # (git-ignored: screenshots show personal data) and prints the paths.
 set -euo pipefail
 REPO="$(git -C "$(dirname "$0")" rev-parse --show-toplevel)"
-PAGE="${1:-$REPO/dashboard.html}"
+PAGE="${1:-http://127.0.0.1:8765/}"
 WHICH="${2:-desktop}"
 LABEL="${3:-current}"
 OUT="$REPO/.screenshots"
