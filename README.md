@@ -1,133 +1,304 @@
 # jeryl-os
 
-A personal operating system for tracking phone usage, habits and goals over time. It starts with iPhone Screen Time, which is the part that works today.
+A personal dashboard for tracking phone usage, habits and goals over time. It reads iPhone Screen Time data that macOS syncs to the Mac, stores it permanently in SQLite, and serves a local web dashboard with date-range analysis, goals and manual habit tracking.
 
-## How it works today
+Everything runs on one Mac, for one user. Nothing is exposed to the network.
+
+- [Architecture](#architecture)
+- [Components](#components)
+- [Design decisions](#design-decisions)
+- [Privacy](#privacy)
+- [Setup and usage](#setup-and-usage)
+- [Project layout](#project-layout)
+- [Limitations](#limitations)
+
+## Architecture
+
+The system is a four-stage pipeline: **collect → copy → parse → serve**, plus a daily backup.
 
 ```
-iPhone ──(iCloud, automatic, periodic)──▶ Mac Biome store
-   ~/Library/Biome/streams/restricted/App.InFocus/remote/<device-uuid>/
-                │
-                │  bin/jeryl-os-fetch — copies new/changed files only
-                │  (launchd: daily at 12:00 + on demand from dashboard.sh;
-                │   the ONLY program with Full Disk Access)
-                ▼
-          raw/remote/…  + raw/sync.db
-                │
-                │  parse_biome.py — decode SEGB + protobuf
-                ▼
-          screentime.db  (SQLite: devices, events, sessions)
-                │
-                │  server.py (FastAPI, always running via launchd)
-                │  build_dashboard.compute() for any date range + habit API
-                ▼
-          http://127.0.0.1:8765  (dashboard in the browser)
+  iPhone                          Mac
+┌──────────┐  iCloud (Apple)  ┌─────────────────────────┐
+│ Screen   │ ───────────────▶ │ ~/Library/Biome         │  protected by macOS
+│ Time     │                  │ (app focus events)      │
+└──────────┘                  └────────────┬────────────┘
+                                           │ 1. COPY     bin/jeryl-os-fetch
+                                           ▼
+                              ┌─────────────────────────┐
+                              │ raw/                    │  copied source files
+                              └────────────┬────────────┘
+                                           │ 2. PARSE    parse_biome.py
+                                           ▼
+                              ┌─────────────────────────┐      4. BACKUP (daily)
+                              │ screentime.db (SQLite)  │ ───────────────────────▶ iCloud Drive
+                              └────────────┬────────────┘
+                                           │ 3. SERVE    server.py (FastAPI)
+                                           ▼
+                              ┌─────────────────────────┐
+                              │ Browser                 │  http://127.0.0.1:8765
+                              │ dashboard               │
+                              └─────────────────────────┘
 ```
 
-### 1. iPhone → Mac (Apple)
-With **Screen Time → Share Across Devices** turned on for both the iPhone and the Mac, iOS syncs app-focus events to the Mac's Biome store over iCloud. Each synced device has its own folder named by UUID. The iPhone's folder is identified using `sync.db` (`DevicePeer` table, `platform = 2`). Syncing happens periodically rather than in real time, so the Mac may be hours behind the phone.
+Two launchd agents (macOS's built-in service manager) keep it running without manual steps:
 
-### 2. Biome → `raw/` (automatic: daily + on demand)
-`~/Library/Biome` is protected, and macOS has no permission narrower than Full Disk Access (FDA) that can read it. To keep FDA as small as possible, it is granted to one tiny C program, `bin/jeryl-os-fetch` (source: `launchd/fetch_helper.c`), which:
-- takes no arguments or config and runs no other programs; its source and destination paths are fixed at compile time
-- copies only `App.InFocus/remote/` and `sync/sync.db` into `raw/`, and only files that are new or changed (size/mtime), each via temp file + rename
-- never deletes from `raw/`, so files Biome has expired are kept until they are parsed
+| Agent | Runs | When |
+|---|---|---|
+| `local.jeryl-os.fetch` | `bin/jeryl-os-fetch` (stage 1) | Daily at 12:00, or on next wake; also on demand |
+| `local.jeryl-os.server` | `server.py` (stage 3, and stages 2 and 4 on request) | Always: started at login, restarted if it exits |
 
-A launchd LaunchAgent (`local.jeryl-os.fetch`, installed by `launchd/install.sh`) runs it **once a day at 12:00** (or on next wake) as a safety net against Biome's ~28-day retention, and `dashboard.sh` triggers it on demand. Because launchd starts the helper directly, the helper's own FDA grant applies, so Terminal doesn't need FDA. The grant is tied to this exact binary: rebuilding it (only when the `.c` file changes) means granting it again. Parsing and building need no special permissions.
+## Components
 
-### 3. Parsing (`parse_biome.py`)
-The Biome files use Apple's undocumented **SEGB v2** container. The layout below was worked out from hex dumps:
+### 1. Data source: iPhone to Mac
+
+With **Screen Time → Share Across Devices** enabled on both devices, iOS syncs app focus events to the Mac's Biome store over iCloud:
+
+```
+~/Library/Biome/streams/restricted/App.InFocus/remote/<device-id>/<segment files>
+~/Library/Biome/sync/sync.db        (maps device IDs to device types)
+```
+
+Each synced device has its own folder. The iPhone is identified through `sync.db` (`DevicePeer` table, `platform = 2`). Apple controls this sync: it is periodic, not real-time (see [Limitations](#limitations)).
+
+### 2. Copy: `bin/jeryl-os-fetch`
+
+`~/Library/Biome` is protected by macOS, and the only permission that can read it is Full Disk Access (FDA), which also covers Mail, Messages and other private data. To keep that exposure as small as possible, FDA is granted to a single purpose-built program and nothing else:
+
+```
+            Full Disk Access
+                  │
+   ┌──────────────▼───────────────┐
+   │ bin/jeryl-os-fetch  (C)      │   no arguments, no config, runs no other programs
+   │ source + destination paths   │   copies new/changed files only (size + mtime)
+   │ fixed at compile time        │   atomic writes (temp file + rename), never deletes
+   └──────────────┬───────────────┘
+                  ▼
+                raw/            ◀── everything downstream reads only this
+```
+
+- **Source:** `launchd/fetch_helper.c`, compiled by `launchd/install.sh`.
+- **Started by launchd, not a shell.** macOS checks FDA against the program launchd starts, so the helper's own grant applies, and neither Terminal nor any interpreter needs FDA.
+- **Tamper-evident.** The grant is tied to the exact binary. Modifying or rebuilding it revokes access until it is granted again.
+- **Keeps expired files.** Files Biome has deleted stay in `raw/`, so data is never lost between a copy and the next parse.
+
+### 3. Parse: `parse_biome.py`
+
+Biome files use Apple's undocumented **SEGB v2** container, with protobuf records inside. The layout was reverse-engineered from hex dumps:
 
 | Part | Layout |
 |---|---|
 | Header (0x00–0x1F) | `b"SEGB"`, `u32 entry_count`, `f64 created`, … |
-| Records (from 0x20) | `u32 crc`, `u32 ?`, protobuf payload, padded to 4 bytes |
-| Trailer (end of file, read backwards) | `entry_count` × 16 B: `u32 end_offset` (relative to 0x20), `u32 state` (1 = written), `f64 timestamp` |
+| Records (from 0x20) | `u32 crc`, `u32 unknown`, protobuf payload, padded to 4 bytes |
+| Trailer (end of file, read backwards) | `entry_count` × 16 B: `u32 end_offset` (from 0x20), `u32 state` (1 = written), `f64 timestamp` |
 
-Protobuf fields observed in the payload:
-
-| Field | Meaning |
+| Protobuf field | Meaning |
 |---|---|
 | 1 | transition reason (e.g. `…transitionReason.appswitcher`) |
 | 3 | 1 = app came into focus, 0 = app left focus |
 | 4 | timestamp, f64, Mac absolute time (seconds since 2001-01-01) |
-| 6 | bundle ID (e.g. `com.apple.mobilesafari` = Safari) |
+| 6 | bundle ID (e.g. `com.apple.mobilesafari`) |
 | 9 / 10 | app version / build |
 
-Events are paired (focus → unfocus) into **sessions**. Because a phone shows one app at a time, a new focus event replaces whichever app was open before. When an unfocus and a focus share the same timestamp (about 4k times a month), the unfocus is processed first; getting this order wrong silently drops about 30% of sessions.
+**From events to sessions.** A phone shows one app at a time, so each focus event closes whichever app was open before it:
 
-Ingest is **incremental**: `events` is permanent and unique on `(device, ts, bundle, is_start)` (`INSERT OR IGNORE`), `files` records each source file's size/mtime so unchanged files are skipped, `ingest_runs` logs every run, and `sessions` is rebuilt from the full event history each time. A v0.1 database is migrated automatically.
-
-### 4. Dashboard (`server.py` + `build_dashboard.py`)
-`server.py` is a small FastAPI app that launchd keeps running at http://127.0.0.1:8765. It serves `dashboard_template.html`, which loads its numbers from the API:
-- `GET /api/summary?start=&end=`: everything on the page for a date range (`build_dashboard.compute`)
-- `GET /api/habits`, `PUT /api/habits/<date>/<habit>`: habit ticks, stored in `screentime.db` (`habit_log`); the list is in `habits.json`
-- `POST /api/refresh`: run the fetch job, then parse
-
-Interactive API docs (Swagger UI) are at http://127.0.0.1:8765/docs, ReDoc at `/redoc`.
-
-The server also writes a daily compressed backup of `screentime.db` (`backup.py`) to iCloud Drive → `jeryl-os-backups/` (override with `JERYL_OS_BACKUP_DIR`), keeping the last 30. Restore with `gunzip -c <backup> > screentime.db`. Data stays in the one SQLite file: no Docker or database server needed for a single-user local app. The server listens on 127.0.0.1 only, rejects requests for other hostnames (DNS rebinding) and refuses cross-site writes. `python3 build_dashboard.py` still bakes a static `dashboard.html` without the server. The dashboard shows:
-- a date range picker (7/28/90 days, all, or custom; kept in the URL)
-- KPIs for the range compared with the period before (screen time, after-11pm time, app switches)
-- daily screen time split by category, with a goal line
-- top apps
-- a weekday × hour heatmap, with 11pm–4am highlighted
-- goals with streaks and hit/miss history (targets set in `goals.json`)
-- habits you tick off per day, with the last 14 days
-- month-over-month table
-
-### Run it
-One-time setup:
-```bash
-./launchd/install.sh   # venv, build bin/jeryl-os-fetch, install fetch job + server
-# then: System Settings → Privacy & Security → Full Disk Access → add bin/jeryl-os-fetch
 ```
-Day to day:
-```bash
-open http://127.0.0.1:8765   # or bookmark it; "Refresh data" fetches new data
-./dashboard.sh              # same, from the terminal: refresh then open
-./launchd/install.sh uninstall
+events:    09:00:00 Safari  focus
+           09:04:10 Safari  unfocus ─┐  when an unfocus and a focus share a
+           09:04:10 Maps    focus   ─┘  timestamp, the unfocus is applied first
+           09:10:30 Maps    unfocus
+sessions:  Safari 09:00:00–09:04:10 · Maps 09:04:10–09:10:30
 ```
-Logs: `logs/fetch.log`, `logs/server.log`. After changing Python code, restart the server: `launchctl kickstart -k gui/$(id -u)/local.jeryl-os.server`.
 
-## Keeping personal data out of this public repo
-All personal data (`raw/`, `screentime.db`, `dashboard.html`, `apps.json`, `logs/`) stays local and is git-ignored. Git hooks in `.githooks/` add a second layer: they block commits or pushes that force-add private files, add binaries or files over 1 MB, or contain personal identifiers (your app names, device IDs, email, home path) in code or commit messages. The identifier list is built from your local private files when the hooks run, so it is never committed. Enable the hooks once per clone:
+Ordering ties correctly matters: these timestamp ties are common, and processing them in the wrong order silently drops about 30% of sessions. Focus events without a matching unfocus are dropped, and sessions longer than 4 hours are discarded as implausible.
+
+**Incremental ingest.** `events` is a permanent log: rows are unique on `(device, ts, bundle, is_start)` and inserted with `INSERT OR IGNORE`, so re-parsing never duplicates. The `files` table records each source file's size and mtime, so unchanged files are skipped. `sessions` is rebuilt from the full event history on every run. Because events are never deleted, history keeps growing past Biome's ~28-day retention.
+
+### 4. Storage: `screentime.db` (SQLite)
+
+All state lives in one SQLite file:
+
+| Table | Contents | Lifecycle |
+|---|---|---|
+| `events` | one row per app focus/unfocus | permanent, append-only |
+| `sessions` | paired events: app, start, end | rebuilt on every parse |
+| `devices` | device ID, OS build, platform | updated on every parse |
+| `files` | source files already parsed | updated on every parse |
+| `ingest_runs` | one row per parse run | append-only |
+| `habit_log` | `(date, habit, done)` habit ticks | written by the API; never rebuilt |
+
+`events` (once Biome has expired the originals) and `habit_log` cannot be regenerated, which is why backups exist (see below).
+
+### 5. Server and API: `server.py`
+
+A FastAPI application served by uvicorn on `127.0.0.1:8765`. It serves the dashboard page and a JSON API from the same process and port:
+
+| Method and path | Purpose |
+|---|---|
+| `GET /` | the dashboard page (`dashboard_template.html`) |
+| `GET /api/summary?start=&end=` | all dashboard figures for a date range (`build_dashboard.compute`) |
+| `GET /api/habits?start=&end=` | habit list, plus which habits were ticked on each day |
+| `PUT /api/habits/{date}/{habit}` | tick or untick a habit, body `{"done": true}` |
+| `POST /api/refresh` | run the fetch agent, wait for it, then parse new files |
+| `GET /docs`, `GET /redoc` | interactive API documentation (Swagger UI, ReDoc) |
+
+**Computation** (`build_dashboard.compute`) works on the `sessions` table at request time. It splits sessions into hourly buckets in local time, then aggregates them per day: total time, time between 23:00 and 04:00, app switches, categories, apps and the weekday × hour grid. It returns figures for the requested range and for the period of equal length before it. The first and last days of the data are partial, so they are drawn in the chart but excluded from averages and goals. Re-computing on every request takes milliseconds at this data volume and avoids keeping a cache in sync.
+
+**Security.** The server is local-only, but other websites open in the same browser can still try to reach it. Two checks guard against that:
+
+| Threat | Mitigation |
+|---|---|
+| Network access | binds to `127.0.0.1`, so it is unreachable from other machines |
+| DNS rebinding (a website points its domain at 127.0.0.1 to read local servers) | `TrustedHostMiddleware`: only `Host: 127.0.0.1` / `localhost` is accepted |
+| Cross-site writes (a website submits requests to the local API) | POST/PUT/DELETE with a foreign `Origin` header are rejected with 403 |
+
+### 6. Front end: `dashboard_template.html`
+
+A single HTML file containing its own CSS and vanilla JavaScript, with charts drawn as inline SVG. It has no framework, no dependencies and no build step.
+
+**Same origin.** The server that provides the API also serves the page, so the browser loads both from one origin:
+
+```
+Browser                                    server.py  (one process, port 8765)
+   │ GET /                                      │
+   │ ─────────────────────────────────────────▶ │ page()     reads dashboard_template.html
+   │ ◀───────────────────── HTML + CSS + JS ─── │
+   │                                            │
+   │ fetch("/api/summary?start=…&end=…")        │
+   │ ─────────────────────────────────────────▶ │ summary()  compute() over screentime.db
+   │ ◀────────────────────────────────── JSON ─ │
+   │ render(data): KPIs, charts, goals          │
+   │                                            │
+   │ fetch("/api/habits") · PUT on click        │
+   │ ◀────────────────────────────────────────▶ │ habits()   habit_log
+```
+
+The page calls the API with relative URLs (`/api/...`), which resolve to the origin the page was loaded from. This has three consequences:
+
+- **No CORS.** Browsers restrict cross-origin requests, and page and API share an origin, so no CORS configuration is needed.
+- **One process to run.** There is no separate front-end server, bundler or reverse proxy.
+- **No restart for page edits.** The template is read on each request, so changes appear on reload.
+
+The common alternative, a separately built single-page app served by a dev server or CDN with the API on another origin, only becomes worthwhile with a component framework or a public deployment. If a build step is added later, FastAPI's `StaticFiles` can serve its output from this same server.
+
+**State in the URL.** The selected date range is stored in the query string (`?start=&end=`), so reloads and bookmarks keep it.
+
+**Static fallback.** `python3 build_dashboard.py` writes `dashboard.html` with the data embedded, which works without the server (habits excluded).
+
+The dashboard shows:
+- a date-range picker: 7, 28 or 90 days, all data, or custom dates
+- headline figures for the range, compared with the preceding period: average screen time, time after 23:00, app switches, goals hit
+- daily screen time stacked by category, with the daily goal line
+- top apps and a weekday × hour heatmap, with 23:00–04:00 highlighted
+- goals with streaks and per-day hit/miss history
+- habits, ticked per day, with the last 14 days
+- a month-over-month table
+
+### 7. Backups: `backup.py`
+
+The server runs a background thread that checks hourly whether today's backup exists and writes one if not:
+
+```
+screentime.db ──SQLite backup API──▶ snapshot ──gzip──▶ iCloud Drive/jeryl-os-backups/screentime-YYYY-MM-DD.db.gz
+              (consistent while in use)                  (last 30 kept)
+```
+
+The destination can be overridden with `JERYL_OS_BACKUP_DIR`. To restore: `gunzip -c <backup> > screentime.db`.
+
+## Design decisions
+
+| Decision | Rationale | Revisit when |
+|---|---|---|
+| **SQLite, not a database server** | Single user and writer, tens of thousands of rows a month. SQLite handles millions with no process, credentials or migrations to manage, and backups are a file copy. | Several machines or processes need to write concurrently (e.g. a hosted version) |
+| **No Docker** | One machine. The data source (a protected macOS folder) and scheduling (launchd) are macOS-specific and not reachable from a container. | Deploying to a server |
+| **launchd, not cron** | launchd is the supported macOS service manager. It catches up after sleep, restarts crashed services and starts them at login. | n/a |
+| **Copy-only C helper for FDA** | Narrowest possible use of an all-or-nothing permission. Everything else runs unprivileged. | A narrower macOS permission becomes available |
+| **Single-file front end, same origin** | No build tooling or CORS. Fast to change. | The UI outgrows vanilla JS |
+| **Compute on request, no cache** | Milliseconds at this scale, and nothing can go stale. | Responses become noticeably slow |
+| **Daily fetch, not continuous** | Every fetch captures all events since the last one, so frequency only affects freshness, and Apple's sync is the bottleneck anyway. | n/a |
+
+## Privacy
+
+This repository is public, and the data it processes is personal. They are kept apart in two layers:
+
+1. **Git-ignored local data:** `raw/`, `*.db`, `dashboard.html`, `apps.json` (the real app → name/category map; `apps.example.json` is the public template), `logs/`, `bin/`, `.screenshots/` and `CLAUDE.local.md`.
+2. **Git hooks** in `.githooks/`, which block commits and pushes that would leak data:
+
+| Hook | Checks |
+|---|---|
+| `pre-commit` | private paths (even with `git add -f`), binaries, files over 1 MB, and personal identifiers in added lines |
+| `commit-msg` | personal identifiers in the commit message |
+| `pre-push` | everything above, for every commit being pushed |
+
+The identifiers (app names and bundle IDs from `apps.json`, device IDs, email addresses, the home folder path) are read at check time from the git-ignored local files and git config, so the list itself is never committed. Generic false positives go in `ALLOWED_TERMS` in `.githooks/check_private.py`. The hooks must be enabled once per clone:
+
 ```bash
 git config core.hooksPath .githooks
 ```
-Rules for contributors (and Claude) are in `CLAUDE.md`.
 
-## Constraints and known issues
+Contributor rules, including those for AI assistants, are in `CLAUDE.md`.
 
-- **About 4 weeks of retention.** iOS/Biome only keeps roughly 28 days. The daily fetch covers this as long as the Mac is awake and logged in at least once every few weeks.
-- **`raw/` only grows.** It keeps expired Biome files on purpose (about 165 MB per month, mostly other devices). Pruning already-parsed files is a later task.
-- **Reverse-engineered format.** One header field is still unknown, and an iOS update could change the format without warning. There are no tests yet.
-- **Approximate sessions.** A focus event with no matching unfocus is dropped, and any session over 4 hours is discarded. A first check against Screen Time (one day, hour by hour, plus per-app totals) matched within a few minutes per hour.
-- **Up to about a day behind.** The iPhone appears to sync Biome data to the Mac in 128 KB chunks, only once each chunk is full, so the newest hours arrive late. The dashboard fades the incomplete last day and leaves it out of averages. Screen Time on the Mac reads a fresher source; switching to it was considered and deferred, since trends matter more than same-day numbers.
-- **"App switches" is not the same as phone pickups.** It counts every focus change.
-- **No official API.** Apple's Screen Time API (`DeviceActivityReport`) keeps usage data inside a sandboxed extension that can't export it outside the EU, so the Mac Biome route is the only way to get raw data.
-- **SQLite on the Cowork mount** fails with a disk I/O error. Writing the DB elsewhere works (`SCREENTIME_DB=/path/to/db`).
-- **App names and categories** come from a hand-written `apps.json` (git-ignored, since it reveals which apps you use; copy `apps.example.json` to start). Unknown apps fall into "Other".
+## Setup and usage
 
-## Next steps
+**Requirements:** macOS, an iPhone with Screen Time → Share Across Devices enabled, Python 3.11+, the Xcode Command Line Tools (`clang`).
 
-1. ~~Incremental ingest~~ (done in v0.2)
-2. **Automate.** A launchd job that runs `sync.sh` hourly.
-3. **Validate.** Compare daily totals with Settings → Screen Time, tune the session-pairing rules, and add parser tests using a small fixture file.
-4. **API and frontend.** A local server (FastAPI/Express) serving JSON from SQLite, plus a proper frontend with date-range selection.
-5. **Manual habits.** Tick off gym, reading and so on, stored in SQLite and shown next to screen time.
-6. **Interventions.** Add friction after 11pm (iOS Shortcuts automation on app open, or the Screen Time API's threshold and shield features).
-7. **Later.** Host it so it can be viewed from the phone.
+**Install (one time):**
 
-## Files
+```bash
+cp apps.example.json apps.json        # then map your apps' bundle IDs to names/categories
+git config core.hooksPath .githooks   # enable privacy hooks
+./launchd/install.sh                  # venv + dependencies, build the helper, install both agents
+```
 
-| File | Purpose |
+Then grant Full Disk Access to `bin/jeryl-os-fetch`: System Settings → Privacy & Security → Full Disk Access → add the file and switch it on.
+
+**Use:**
+
+| Task | How |
 |---|---|
-| `sync.sh` | Snapshot Biome → `raw/`, then parse and build |
-| `parse_biome.py` | SEGB/protobuf parser → `screentime.db` |
-| `build_dashboard.py` | Aggregations → `dashboard.html` |
-| `dashboard_template.html` | Dashboard UI (vanilla JS + SVG, no dependencies) |
-| `goals.json` | Daily goal targets |
-| `apps.example.json` | Template for `apps.json`: bundle ID → (name, category) |
+| Open the dashboard | http://127.0.0.1:8765 (bookmark it) |
+| Pull in new data | **Refresh data** button, or `./dashboard.sh` (refresh, then open) |
+| Change goals or habits | edit `goals.json` / `habits.json`, then reload the page |
+| Restart after Python changes | `launchctl kickstart -k gui/$(id -u)/local.jeryl-os.server` |
+| Logs | `logs/fetch.log`, `logs/server.log` |
+| Uninstall agents | `./launchd/install.sh uninstall` |
 
-`raw/`, `*.db`, `dashboard.html` and `apps.json` contain personal data and are git-ignored.
+**Environment variables:**
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `SCREENTIME_DB` | `./screentime.db` | database location |
+| `JERYL_OS_PORT` | `8765` | server port |
+| `JERYL_OS_BACKUP_DIR` | iCloud Drive/jeryl-os-backups | backup location |
+| `FETCH_HOUR` | `12` | hour of the daily fetch (read by `install.sh`) |
+
+## Project layout
+
+```
+server.py                 FastAPI app: page, API, refresh, backup thread
+build_dashboard.py        compute(): all dashboard figures for a date range
+parse_biome.py            SEGB/protobuf parser → events, sessions
+backup.py                 daily gzip snapshots of screentime.db
+dashboard_template.html   the dashboard (HTML + CSS + vanilla JS, SVG charts)
+dashboard.sh              refresh data, then open the dashboard
+goals.json                daily goal targets
+habits.json               habit list
+apps.example.json         template for apps.json (bundle ID → name, category)
+requirements.txt          Python dependencies (FastAPI, uvicorn)
+launchd/
+  fetch_helper.c          source of bin/jeryl-os-fetch (the only FDA program)
+  install.sh              builds the helper, sets up venv, installs both agents
+.githooks/                privacy checks for commits and pushes
+.claude/skills/           Claude Code skill for screenshot-driven UI work
+CLAUDE.md                 rules for contributors and AI assistants
+```
+
+## Limitations
+
+- **Sync latency and gaps.** The iPhone appears to sync Biome data in 128 KB segments, so the newest hours can arrive up to about a day late. Whole segments have also been seen missing, leaving gaps of several hours. Totals for affected days are understated. The macOS Screen Time UI reads a different, fresher store, which has not been decoded.
+- **Reverse-engineered format.** One record header field is still unknown, and an iOS update could change the format without notice. There are no parser tests yet.
+- **Approximate sessions.** Validation against the Screen Time UI matched within a few minutes per hour where data was present. The pairing rules (dropping unmatched focus events, the 4-hour cap) are heuristics.
+- **"App switches" are not pickups.** They count every focus change.
+- **Retention.** Biome keeps about 28 days. The daily fetch covers this provided the Mac is awake and logged in at least every few weeks.
+- **`raw/` only grows** (about 165 MB a month across all synced devices). Pruning parsed files is not implemented.
+- **No official API.** Apple's Screen Time API (`DeviceActivityReport`) keeps usage data inside a sandboxed extension, so the Biome store is the only source of raw data.
+- **Categories are manual.** App names and categories come from `apps.json`; unknown apps appear under their bundle ID's last component as "Other".
