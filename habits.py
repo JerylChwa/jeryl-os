@@ -4,21 +4,26 @@ Every habit has a weekly target of 1-7 times ("every day" is 7). Habits live in
 screentime.db next to their ticks, so the page can edit them and they're backed up.
 
 Tables
-  habits         id, label, kind ('manual' ticks, or 'auto' from phone data),
-                 position, created (date), archived (Monday it was archived, or null)
+  habits         id, label, kind ('manual' ticks, or 'auto'), source (for auto habits:
+                 'phone' or 'github'), position, created (date), archived (Monday
+                 it was archived, or null)
   habit_targets  (habit, week_start) -> per_week. A target applies from week_start
                  until the next change, so editing a target never rewrites past weeks.
   habit_log      (date, habit) -> done: manual ticks
+  evidence       (source, ref) -> date, at, detail: things that happened, e.g. a
+                 push to GitHub. An auto habit is done on days with evidence.
+  source_checks  source -> when it was last tried / checked, last error, state
 """
 import datetime as dt, math, re, time
 
-AUTO = {"slept_early": "Slept early"}   # habits filled in from phone data, not ticks
+from metrics import TZ
 
 # First run: the habits the owner chose (2026-12). Later changes happen in the page.
-SEED = [("slept_early", "Slept early", "auto", 7),
-        ("coding", "Coding / building", "manual", 7), ("read", "Read", "manual", 7),
-        ("leetcode", "LeetCode", "manual", 4), ("gym", "Gym", "manual", 4),
-        ("run", "Run", "manual", 1)]
+# (id, label, source or None for ticked by hand, times a week)
+SEED = [("slept_early", "Slept early", "phone", 7),
+        ("coding", "Coding / building", "github", 7), ("read", "Read", None, 7),
+        ("leetcode", "LeetCode", None, 4), ("gym", "Gym", None, 4),
+        ("run", "Run", None, 1)]
 
 
 def monday_of(d):
@@ -31,16 +36,29 @@ def init(con, today):
         primary key (date, habit))""")
     con.execute("""create table if not exists habits(
         id text primary key, label text not null, kind text not null default 'manual',
-        position int not null, created text not null, archived text)""")
+        position int not null, created text not null, archived text, source text)""")
+    con.execute("""create table if not exists evidence(
+        source text not null, ref text not null, date text not null, at real not null,
+        detail text, primary key (source, ref))""")
+    con.execute("create index if not exists evidence_date on evidence(source, date)")
+    con.execute("""create table if not exists source_checks(
+        source text primary key, tried_at real, checked_at real, error text, state text)""")
+    if "source" not in [r[1] for r in con.execute("pragma table_info(habits)")]:
+        # databases from before sources: slept early was the only auto habit, and
+        # coding moves from ticks to GitHub pushes (old ticks stay, as self-reported)
+        con.execute("alter table habits add column source text")
+        con.execute("update habits set source='phone' where kind='auto'")
+        con.execute("update habits set kind='auto', source='github' where id='coding'")
     con.execute("""create table if not exists habit_targets(
         habit text not null references habits(id), week_start text not null,
         per_week int not null check (per_week between 1 and 7), primary key (habit, week_start))""")
     if not con.execute("select 1 from habits").fetchone():
         start = monday_of(today).isoformat()
-        for i, (hid, label, kind, n) in enumerate(SEED):
+        for i, (hid, label, source, n) in enumerate(SEED):
             # slept early is worked out from phone data, so it has history from the start
-            created = "2000-01-03" if kind == "auto" else start
-            con.execute("insert into habits values (?,?,?,?,?,null)", (hid, label, kind, i, created))
+            created = "2000-01-03" if source == "phone" else start
+            con.execute("insert into habits (id, label, kind, position, created, archived, source) "
+                        "values (?,?,?,?,?,null,?)", (hid, label, "auto" if source else "manual", i, created, source))
             con.execute("insert into habit_targets values (?,?,?)", (hid, created, n))
     con.commit()
 
@@ -54,10 +72,10 @@ def _target(con, hid, monday):
 def list_all(con, today):
     """Every habit, archived included, with its current target (for the edit panel)."""
     mon = monday_of(today).isoformat()
-    rows = con.execute("select id, label, kind, position, created, archived from habits "
+    rows = con.execute("select id, label, kind, source, position, created, archived from habits "
                        "order by archived is not null, position").fetchall()
-    return [{"id": i, "label": l, "kind": k, "position": p, "created": c, "archived": a,
-             "per_week": _target(con, i, mon)} for i, l, k, p, c, a in rows]
+    return [{"id": i, "label": l, "kind": k, "source": src, "position": p, "created": c, "archived": a,
+             "per_week": _target(con, i, mon)} for i, l, k, src, p, c, a in rows]
 
 
 def for_week(con, monday, week_days):
@@ -71,31 +89,49 @@ def for_week(con, monday, week_days):
     ticks = {}
     for d, h in con.execute("select date, habit from habit_log where done=1 and date between ? and ?", (mon, sun)):
         ticks.setdefault(h, set()).add(d)
+    found = {}                                   # source -> {date: [detail, ...]}
+    for src, d, detail in con.execute("select source, date, detail from evidence where date between ? and ? "
+                                      "order by at", (mon, sun)):
+        seen = found.setdefault(src, {}).setdefault(d, [])
+        if detail not in seen: seen.append(detail)
+    checked = {src: _local_date(t) for src, t in con.execute("select source, checked_at from source_checks "
+                                                             "where checked_at is not null")}
     out = []
-    for hid, label, kind, created, archived in con.execute(
-            "select id, label, kind, created, archived from habits where created<=? and "
+    for hid, label, kind, source, created, archived in con.execute(
+            "select id, label, kind, source, created, archived from habits where created<=? and "
             "(archived is null or archived>?) order by position", (sun, mon)).fetchall():
         per_week = _target(con, hid, mon)
-        days, open_days = {}, 0
+        days, notes, self_reported, open_days = {}, {}, [], 0
         for d in week_days:
             iso = d["date"]
             if iso < created:
                 days[iso] = None                                  # before the habit existed
                 continue
             open_days += 1
-            if kind == "auto":
+            if source == "phone":
                 days[iso] = AUTO_VALUE[hid](d)
+            elif source:                          # evidence-based, e.g. GitHub pushes
+                ev = found.get(source, {}).get(iso)
+                if ev: notes[iso] = ev
+                # no evidence: a miss once the source has been checked on or after that day
+                days[iso] = True if ev else (False if iso <= checked.get(source, "") else None)
+                if not ev and iso in ticks.get(hid, ()):
+                    self_reported.append(iso)     # ticked by hand before the source took over
             else:
                 days[iso] = iso in ticks.get(hid, ())
         target = min(per_week, math.ceil(per_week * open_days / 7)) if open_days else 0
         done = sum(1 for v in days.values() if v)
-        out.append({"id": hid, "label": label, "kind": kind, "per_week": per_week,
+        out.append({"id": hid, "label": label, "kind": kind, "source": source, "per_week": per_week,
                     "target": target, "done": done, "hit": target > 0 and done >= target,
-                    "created": created, "days": days})
+                    "created": created, "days": days, "notes": notes, "self_reported": self_reported})
     return out
 
 
 AUTO_VALUE = {"slept_early": lambda day: day["slept_early"]}   # True / False / None (no data)
+
+
+def _local_date(ts):
+    return dt.datetime.utcfromtimestamp(ts + TZ).date().isoformat()
 
 
 def history(con, start, end, week_days_for):
@@ -126,7 +162,8 @@ def history(con, start, end, week_days_for):
         for i in range(7):
             d = (mon + dt.timedelta(i)).isoformat()
             if not (start.isoformat() <= d <= end.isoformat()): continue
-            items = [{"id": h["id"], "v": h["days"][d], "daily": h["per_week"] == 7,
+            items = [{"id": h["id"], "v": h["days"][d], "daily": h["per_week"] == 7, "source": h["source"],
+                      "notes": h["notes"].get(d), "self_reported": d in h["self_reported"],
                       "week_done": h["done"], "week_target": h["target"]}
                      for h in hs if d >= h["created"]]
             days.append({"date": d, "future": future[d], "items": items})
@@ -174,12 +211,12 @@ def reorder(con, ids):
 
 
 def set_tick(con, date, hid, done):
-    row = con.execute("select kind, created, archived from habits where id=?", (hid,)).fetchone()
+    row = con.execute("select kind, source, created from habits where id=?", (hid,)).fetchone()
     if not row:
         raise KeyError(hid)
-    kind, created, archived = row
+    kind, source, created = row
     if kind != "manual":
-        raise ValueError(f"{hid!r} is filled in from phone data and can't be ticked")
+        raise ValueError(f"{hid!r} is filled in automatically (from {source}) and can't be ticked")
     if date < created:
         raise ValueError(f"{hid!r} was added on {created}")
     con.execute("insert into habit_log values (?,?,?,?) on conflict(date, habit) do update "
