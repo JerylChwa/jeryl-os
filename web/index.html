@@ -43,6 +43,15 @@ tr.sub .doom{height:30px;font-weight:400;font-size:var(--s-sm)}
 .tick[aria-pressed="true"]{background:var(--dawn);border-color:var(--dawn)}
 .tick:disabled{cursor:default;opacity:.3}
 .tick:disabled:hover{border-color:rgba(138,144,176,.55)}
+/* a daily habit's past day left unticked: it can still be ticked, but reads as missed */
+.tick.missed{border-style:dashed;border-color:rgba(138,144,176,.3)}
+
+/* weekly progress against the target */
+.prog{display:inline-flex;flex-direction:column;align-items:flex-end;gap:5px}
+.prog b{color:var(--moonlight);font-size:var(--s-body);font-weight:600}
+.prog .bar{width:64px;height:4px;border-radius:2px;background:var(--dusk);overflow:hidden}
+.prog .bar i{display:block;height:100%;background:var(--haze)}
+.prog.hit b{color:var(--dawn)}.prog.hit .bar i{background:var(--dawn)}
 
 .foot{display:flex;justify-content:space-between;gap:24px;flex-wrap:wrap;margin-top:28px;color:var(--haze);font-size:var(--s-sm)}
 .foot a{color:var(--moonlight);font-size:var(--s-body);text-underline-offset:4px}
@@ -60,7 +69,7 @@ tr.sub .doom{height:30px;font-weight:400;font-size:var(--s-sm)}
 <table class="board" id="board"><caption class="sub" style="caption-side:bottom" hidden>Week board</caption></table>
 
 <div class="foot">
-  <span>Click a circle to tick a habit. Slept early means the phone went down by <span id="cutoff">12am</span>; it fills in by itself.</span>
+  <span>Click a circle to tick a habit. Slept early means the phone went down by <span id="cutoff">midnight</span>; it fills in by itself.</span>
   <a href="/details">Open phone details</a>
 </div>
 </div>
@@ -69,6 +78,7 @@ const $=id=>document.getElementById(id);
 const fmt=m=>m==null?"":m>=60?`${Math.floor(m/60)}h ${String(m%60).padStart(2,"0")}m`:`${m}m`;
 const addDays=(iso,n)=>{const d=new Date(iso+"T00:00:00Z");d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10)};
 const dlabel=(iso,o)=>new Date(iso+"T00:00:00Z").toLocaleDateString("en-GB",{timeZone:"UTC",...o});
+const esc=t=>t.replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const clock12=t=>{if(!t)return"";const[h,m]=t.split(":").map(Number);if(h===0&&m===0)return"midnight";return`${h%12||12}:${String(m).padStart(2,"0")}${h<12?"am":"pm"}`};
 
 // amber, stronger with more minutes; 6h+ is full strength
@@ -95,9 +105,11 @@ function render(W){
  const known=days.filter(d=>d.doom_min!=null),full=known.filter(d=>!d.partial);
  const tot=known.reduce((a,d)=>a+d.doom_min,0),avg=full.length?Math.round(full.reduce((a,d)=>a+d.doom_min,0)/full.length):null;
  const slept=days.filter(d=>d.slept_early!=null),early=slept.filter(d=>d.slept_early).length;
+ const hits=W.habits.filter(h=>h.hit).length;
  $("summary").innerHTML=known.length?
   `<b>${fmt(tot)}</b> of doom scrolling ${isThis?"so far this week":"this week"}`+(avg!=null?`, about <b>${fmt(avg)}</b> a full day`:"")+
-  (slept.length?`. Slept early on <b>${early} of ${slept.length}</b> nights.`:".")
+  (slept.length?`. Slept early on <b>${early} of ${slept.length}</b> nights`:"")+
+  (W.habits.length?`. ${isThis?"Habit targets hit so far":"Habit targets hit"}: <b>${hits} of ${W.habits.length}</b>.`:".")
   :"No phone data for this week.";
 
  const head=`<colgroup><col class="lab">${days.map(()=>"<col>").join("")}<col class="wk"></colgroup>
@@ -108,15 +120,19 @@ function render(W){
  rows.push(`<tr class="group-start"><th scope="row">Doom scrolling<span class="how">from your phone</span></th>${days.map(d=>td(d,doomCell(d.doom_min,true))).join("")}<td class="wk"><b>${fmt(tot)||"·"}</b>total</td></tr>`);
  const lateKnown=days.filter(d=>d.doom_late_min!=null),lateTot=lateKnown.reduce((a,d)=>a+d.doom_late_min,0);
  rows.push(`<tr class="sub"><th scope="row">after 11pm</th>${days.map(d=>td(d,doomCell(d.doom_late_min,false))).join("")}<td class="wk"><b>${lateKnown.length?fmt(lateTot):"·"}</b></td></tr>`);
- rows.push(`<tr class="group-start"><th scope="row">Slept early<span class="how">phone down by ${clock12(W.slept_early_by)}</span></th>${days.map(d=>td(d,
-   d.slept_early==null?`<span class="none">·</span>`:`<div class="sleep"><span class="mark ${d.slept_early?"yes":"no"}">${d.slept_early?"✓":"✗"}</span><small>${clock12(d.put_down)||"no break"}</small></div>`)).join("")}
-   <td class="wk"><b>${slept.length?`${early}/${slept.length}`:"·"}</b>nights</td></tr>`);
- // manual habits
- const elapsed=days.filter(d=>!d.future).length;
- W.habits.forEach((h,i)=>{const n=days.filter(d=>(W.ticks[d.date]||[]).includes(h.id)).length;
-  rows.push(`<tr class="${i===0?"group-start":""}"><th scope="row">${h.label}</th>${days.map(d=>{const on=(W.ticks[d.date]||[]).includes(h.id);
-   return td(d,`<button class="tick" data-d="${d.date}" data-h="${h.id}" aria-pressed="${on}" ${d.future?"disabled":""} aria-label="${h.label}, ${dlabel(d.date,{weekday:"long",day:"numeric",month:"long"})}">${on?"✓":""}</button>`)}).join("")}
-   <td class="wk"><b>${n}/${elapsed}</b>days</td></tr>`)});
+ // habits: slept early fills itself in from the phone; the rest are ticked by hand
+ const often=n=>n===7?"every day":`${n}× a week`;
+ const prog=h=>{const pct=h.target?Math.min(100,100*h.done/h.target):0;
+  return`<div class="prog ${h.hit?"hit":""}" title="${h.done} done, target ${h.target} this week"><b>${h.done}/${h.target}</b><span class="bar"><i style="width:${pct}%"></i></span></div>`};
+ W.habits.forEach((h,i)=>{
+  const how=h.kind==="auto"?`${often(h.per_week)}, phone down by ${clock12(W.slept_early_by)}`:often(h.per_week);
+  const cells=days.map(d=>{const v=h.days[d.date];
+   if(v===null&&d.date<h.created)return td(d,"");                       // before the habit existed
+   if(h.kind==="auto")return td(d,v==null?`<span class="none">·</span>`:
+    `<div class="sleep"><span class="mark ${v?"yes":"no"}">${v?"✓":"✗"}</span><small>${clock12(d.put_down)||"no break"}</small></div>`);
+   const missed=!v&&h.per_week===7&&!d.future&&d.date<W.today;
+   return td(d,`<button class="tick${missed?" missed":""}" data-d="${d.date}" data-h="${h.id}" aria-pressed="${!!v}" ${d.future?"disabled":""} aria-label="${h.label}, ${dlabel(d.date,{weekday:"long",day:"numeric",month:"long"})}">${v?"✓":""}</button>`)}).join("");
+  rows.push(`<tr class="${i===0?"group-start":""}"><th scope="row">${esc(h.label)}<span class="how">${how}</span></th>${cells}<td class="wk">${prog(h)}</td></tr>`)});
  $("board").innerHTML=head+`<tbody>${rows.join("")}</tbody>`;
  document.querySelectorAll(".tick:not(:disabled)").forEach(b=>b.onclick=()=>toggle(b));
 }

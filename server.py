@@ -9,9 +9,10 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 import backup
+import habits
 import metrics as bd
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -45,25 +46,21 @@ def db():
     return sqlite3.connect(bd.DB, timeout=10)
 
 
-def init_db():
-    """Habit ticks live next to the screen time data. Unlike the Biome-derived
-    tables they can't be regenerated, so they're never dropped or rebuilt."""
-    con = db()
-    con.execute("""create table if not exists habit_log(
-        date text not null, habit text not null, done int not null, updated_at real not null,
-        primary key (date, habit))""")
-    con.commit(); con.close()
-
-
-init_db()
-
-
 def today():
     return dt.datetime.utcfromtimestamp(time.time() + bd.TZ).date().isoformat()
 
 
-def load_habits():
-    return bd.load_habit_config()["habits"]
+def init_db():
+    """Habits and ticks live next to the screen time data. Unlike the Biome-derived
+    tables they can't be regenerated, so they're never dropped or rebuilt."""
+    con = db()
+    try:
+        habits.init(con, dt.date.fromisoformat(today()))
+    finally:
+        con.close()
+
+
+init_db()
 
 
 def iso_date(v, name):
@@ -110,13 +107,9 @@ def week(start: str | None = None):
     con = db()
     try:
         out = bd.week(con, monday)
-        rows = con.execute("select date, habit from habit_log where done=1 and date between ? and ?",
-                           (monday.isoformat(), (monday + dt.timedelta(6)).isoformat())).fetchall()
+        out["habits"] = habits.for_week(con, monday, out["days"])
     finally:
         con.close()
-    ticks = {}
-    for day, h in rows: ticks.setdefault(day, []).append(h)
-    out["habits"], out["ticks"] = load_habits(), ticks
     return out
 
 
@@ -125,20 +118,80 @@ class Tick(BaseModel):
     done: bool
 
 
+class NewHabit(BaseModel):
+    label: str = Field(min_length=1, max_length=40)
+    per_week: int = Field(ge=1, le=7, description="times a week; 7 = every day")
+
+
+class HabitChange(BaseModel):
+    label: str | None = Field(None, min_length=1, max_length=40)
+    per_week: int | None = Field(None, ge=1, le=7, description="applies from this week on")
+    archived: bool | None = None
+
+
+class Order(BaseModel):
+    ids: list[str]
+
+
+@app.get("/api/habits")
+def list_habits():
+    """Every habit, archived ones included, with its current weekly target."""
+    con = db()
+    try:
+        return habits.list_all(con, dt.date.fromisoformat(today()))
+    finally:
+        con.close()
+
+
+@app.post("/api/habits", status_code=201)
+def add_habit(h: NewHabit):
+    """Add a habit you tick by hand. It counts from today."""
+    con = db()
+    try:
+        return {"id": habits.create(con, h.label.strip(), h.per_week, dt.date.fromisoformat(today()))}
+    finally:
+        con.close()
+
+
+@app.patch("/api/habits/{habit}")
+def change_habit(habit: str, c: HabitChange):
+    """Rename, change the weekly target (from this week on), archive or restore.
+    Archiving hides the habit from this week on; its ticks are kept."""
+    con = db()
+    try:
+        habits.update(con, habit, dt.date.fromisoformat(today()),
+                      label=c.label.strip() if c.label else None, per_week=c.per_week, archived=c.archived)
+    except KeyError:
+        raise HTTPException(404, f"unknown habit {habit!r}")
+    finally:
+        con.close()
+    return {"id": habit}
+
+
+@app.post("/api/habits/order")
+def reorder_habits(o: Order):
+    """Set the order habits appear in, top to bottom."""
+    con = db()
+    try:
+        habits.reorder(con, o.ids)
+    finally:
+        con.close()
+    return {"ids": o.ids}
+
+
 @app.put("/api/habits/{date}/{habit}")
 def set_habit(date: str, habit: str, tick: Tick):
-    """Tick (done=true) or untick a habit for a day. Habit ids come from habits.json."""
+    """Tick (done=true) or untick a habit for a day."""
     date = iso_date(date, "date")
     if date > today():
         raise HTTPException(400, "can't tick a future day")
-    if habit not in {h["id"] for h in load_habits()}:
-        raise HTTPException(404, f"unknown habit {habit!r} (see habits.json)")
     con = db()
     try:
-        con.execute("insert into habit_log values (?,?,?,?) on conflict(date, habit) do update "
-                    "set done=excluded.done, updated_at=excluded.updated_at",
-                    (date, habit, int(tick.done), time.time()))
-        con.commit()
+        habits.set_tick(con, date, habit, tick.done)
+    except KeyError:
+        raise HTTPException(404, f"unknown habit {habit!r}")
+    except ValueError as e:
+        raise HTTPException(400, str(e))
     finally:
         con.close()
     return {"date": date, "habit": habit, "done": tick.done}
