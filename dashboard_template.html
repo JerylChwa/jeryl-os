@@ -26,9 +26,10 @@ table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}th,t
 .habit{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--line);color:var(--mute)}.habit .box{width:18px;height:18px;border:1.5px solid #3a3f4b;border-radius:5px}
 .tag{font-size:11px;background:#232836;color:var(--accent);padding:2px 7px;border-radius:6px;margin-left:8px;vertical-align:middle}
 svg text{fill:var(--mute);font-size:10px}
+.hdr-r{display:flex;align-items:center;gap:12px}.btn{background:#1f232c;color:var(--text);border:1px solid var(--line);border-radius:8px;padding:6px 12px;font:inherit;font-size:12px;cursor:pointer}.btn:hover{border-color:var(--accent)}.btn:disabled{opacity:.5;cursor:wait}
 .insight{background:linear-gradient(135deg,#1b2233,#171a21);border-color:#2b3550}.insight p{margin:6px 0;color:#c9cfdc}
 </style></head><body><div class="wrap">
-<header><div><h1>Daily Dashboard</h1><div class="sub" id="range"></div></div><div class="sub" id="gen"></div></header>
+<header><div><h1>Daily Dashboard</h1><div class="sub" id="range"></div></div><div class="hdr-r"><div class="sub" id="gen"></div><button id="refresh" class="btn" hidden>Refresh data</button></div></header>
 <div class="grid">
   <div class="card kpi c3"><div class="l">Avg screen time / day</div><div><span class="v" id="k1"></span><span class="delta" id="k1d"></span></div></div>
   <div class="card kpi c3"><div class="l">After 11pm / day</div><div><span class="v" id="k2"></span><span class="delta" id="k2d"></span></div></div>
@@ -116,6 +117,14 @@ function render(D){
    worst&&`<p>Hardest goal: <b>${worst.label.toLowerCase()}</b> (${worst.hit_rate}% of days).</p>`].filter(Boolean).join("")}
 }
 
+// Served by server.py: load live data. Baked into a static file: use that.
 const BAKED=/*__DATA__*/null;
+async function load(){const r=await fetch("/api/summary");if(!r.ok)throw new Error(await r.text());render(await r.json())}
 if(BAKED)render(BAKED);
+else{const b=$("refresh");b.hidden=false;
+ b.onclick=async()=>{b.disabled=true;b.textContent="Refreshing…";
+  try{const r=await(await fetch("/api/refresh",{method:"POST"})).json();
+   b.title=[r.fetch&&r.fetch.message,r.parse&&r.parse.message].filter(Boolean).join("\n");await load()}
+  catch(e){alert("Refresh failed: "+e)}finally{b.disabled=false;b.textContent="Refresh data"}};
+ load().catch(e=>{document.querySelector(".grid").innerHTML=`<p class="sub">Couldn't load data: ${e}</p>`})}
 </script></body></html>
