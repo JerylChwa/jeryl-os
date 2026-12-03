@@ -12,7 +12,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 import backup
-import build_dashboard as bd
+import metrics as bd
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PORT = int(os.environ.get("JERYL_OS_PORT", "8765"))
@@ -121,23 +121,6 @@ def week(start: str | None = None):
 
 
 # ---- habits ----
-@app.get("/api/habits")
-def habits(start: str | None = None, end: str | None = None):
-    """Habit list plus which habits were ticked on each day of [start, end].
-    Defaults to the 14 days ending today."""
-    end = iso_date(end, "end") or today()
-    start = iso_date(start, "start") or (dt.date.fromisoformat(end) - dt.timedelta(13)).isoformat()
-    con = db()
-    try:
-        rows = con.execute("select date, habit from habit_log where done=1 and date between ? and ?",
-                           (start, end)).fetchall()
-    finally:
-        con.close()
-    log = {}
-    for d, h in rows: log.setdefault(d, []).append(h)
-    return {"habits": load_habits(), "today": today(), "range": [start, end], "log": log}
-
-
 class Tick(BaseModel):
     done: bool
 

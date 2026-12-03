@@ -10,7 +10,7 @@ this laptop), else ~/jeryl-os-backups. Keeps the newest KEEP backups.
 """
 import datetime as dt, glob, gzip, os, shutil, sqlite3, tempfile
 
-import build_dashboard as bd
+import metrics as bd
 
 KEEP = 30
 ICLOUD = os.path.expanduser("~/Library/Mobile Documents/com~apple~CloudDocs")

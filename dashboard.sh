@@ -2,7 +2,6 @@
 # Open the dashboard (served by server.py, kept running by launchd).
 #   ./dashboard.sh             fetch + parse new data, then open the page
 #   ./dashboard.sh --no-fetch  just open the page
-# Static fallback without the server: python3 build_dashboard.py && open dashboard.html
 set -euo pipefail
 URL=http://127.0.0.1:8765
 FETCH=1
@@ -13,7 +12,7 @@ for arg in "$@"; do
   esac
 done
 
-if ! curl -fs -o /dev/null "$URL/api/habits"; then
+if ! curl -fs -o /dev/null "$URL/api/week"; then
   echo "Server isn't running at $URL. Install it with ./launchd/install.sh" >&2
   echo "(log: logs/server.log)" >&2
   exit 1

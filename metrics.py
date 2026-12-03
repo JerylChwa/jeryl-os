@@ -1,8 +1,9 @@
-"""Dashboard numbers from screentime.db + goals.json.
+"""Numbers for the jeryl-os pages, computed from screentime.db.
 
-compute(con, start, end) returns everything the page shows, for any date range;
-server.py serves it as JSON. Run directly to bake a static dashboard.html instead:
-    python3 build_dashboard.py
+week(con, monday)          the week board: doom scrolling, sleep, per day
+night(con, apps, day, ...) one night as a 24h window (put down, picked up, blocks)
+compute(con, start, end)   the phone details page, for any date range
+server.py serves these as JSON.
 """
 import json, os, sqlite3, datetime as dt
 from collections import defaultdict
@@ -205,10 +206,9 @@ def compute(con, start=None, end=None):
 
     Defaults to the last 28 full days. The first and last days of the data are
     partial (data starts/ends mid-day): they're shown in the chart but left out
-    of every average, goal and comparison.
+    of every average and comparison.
     """
     apps = load_apps()
-    goals = json.load(open(os.path.join(HERE, "goals.json")))["goals"]
     s = day_stats(con, apps)
     if not s["total"]:
         return {"empty": True}
@@ -235,12 +235,6 @@ def compute(con, start=None, end=None):
     def avg(key, ds, scale=60):
         return round(sum(s[key][d] for d in ds) / scale / len(ds)) if ds else None
 
-    def metric(d, m):
-        if m == "total_min": return s["total"][d] / 60
-        if m == "late_min": return s["late"][d] / 60
-        if m.startswith("cat:"): return s["cat"][d][m[4:]] / 60
-        return 0
-
     def top_apps(ds, k=10):
         agg = defaultdict(float)
         for d in ds:
@@ -255,17 +249,6 @@ def compute(con, start=None, end=None):
         for h, v in s["doom_hour"][d].items(): heat[w][h] += v
     weeks = max(n / 7, 1)
     heatmap = [[round(v / 60 / weeks) for v in row] for row in heat]
-
-    goal_out = []
-    for g in goals:
-        ok = lambda d: metric(d, g["metric"]) <= g["max"]
-        streak = 0
-        for d in reversed([d for d in full_days if d <= end]):
-            if not ok(d): break
-            streak += 1
-        hist = [{"date": d, "value": round(metric(d, g["metric"])), "ok": ok(d)} for d in sel]
-        goal_out.append({**g, "history": hist[-56:], "streak": streak,
-                         "hit_rate": round(100 * sum(h["ok"] for h in hist) / n) if n else None})
 
     months = defaultdict(list)
     for d in full_days: months[d[:7]].append(d)
@@ -285,19 +268,7 @@ def compute(con, start=None, end=None):
         "doom": avg("doom", sel), "doom_prev": avg("doom", prev),
         "late": avg("late", sel), "late_prev": avg("late", prev),
         "pickups": avg("pickups", sel, 1), "pickups_prev": avg("pickups", prev, 1),
-        "apps": top_apps(sel), "heatmap": heatmap, "monthly": monthly, "goals": goal_out,
+        "apps": top_apps(sel), "heatmap": heatmap, "monthly": monthly,
         "night": night(con, apps, last_night_day(s["data_through"]), s["data_through"]),
     }
 
-
-def main():
-    con = sqlite3.connect(DB)
-    data = compute(con)
-    tpl = open(os.path.join(HERE, "web", "details.html")).read()
-    out = tpl.replace("/*__DATA__*/null", json.dumps(data))
-    open(os.path.join(HERE, "dashboard.html"), "w").write(out)
-    print("wrote dashboard.html:", data["range"], "avg", data["avg"], "min/day")
-
-
-if __name__ == "__main__":
-    main()
