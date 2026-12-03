@@ -30,8 +30,9 @@ code_routes = set()
 for m in re.finditer(r'@app\.(get|post|put|patch|delete)\("([^"]+)"', open("server.py").read()):
     code_routes.add(f"{m.group(1).upper()} {m.group(2)}")
 code_routes |= {"GET /docs", "GET /redoc"}            # FastAPI built-ins
+# only the server's API section: other sections quote GitHub's API paths
 doc_routes = {f"{m.group(1)} {m.group(2)}" for m in
-              re.finditer(r"`(GET|POST|PUT|PATCH|DELETE) (/[^`?\s]*)", README)}
+              re.finditer(r"`(GET|POST|PUT|PATCH|DELETE) (/[^`?\s]*)", section("Server and API") or README)}
 for r in sorted(code_routes - doc_routes): problems.append(f"route in server.py, not in README: {r}")
 for r in sorted(doc_routes - code_routes): problems.append(f"route in README, not in server.py: {r}")
 
@@ -68,9 +69,10 @@ for m in sorted(mentioned):
 
 # 5. File paths mentioned in any doc that don't exist (catches renamed/deleted files)
 LOCAL_ONLY = {"raw/", "screentime.db", "dashboard.html", "apps.json", "logs/", "bin/", ".screenshots/",
-              "CLAUDE.local.md", ".venv/", "bin/jeryl-os-fetch", "logs/fetch.log", "logs/server.log"}
+              "CLAUDE.local.md", "sources.json", ".venv/", "bin/jeryl-os-fetch", "logs/fetch.log", "logs/server.log"}
 for doc, text in DOCS.items():
     for p in sorted(set(re.findall(r"`([\w.-]+(?:/[\w.-]+)*\.(?:py|sh|html|json|md|css|c|txt))`", text))):
+        p = p.removeprefix("./")
         if p in LOCAL_ONLY or os.path.exists(p) or any(t.endswith("/" + p) for t in TRACKED):
             continue
         problems.append(f"{doc} mentions a file that doesn't exist: {p}")
