@@ -29,6 +29,8 @@ BLOCKED_PATHS = [
     "dashboard.html", "apps.json", ".screenshots/*", "CLAUDE.local.md", "*.local.md", ".env*",
 ]
 MAX_BYTES = 1_000_000
+# Binary files that are allowed (still subject to MAX_BYTES): open-licence web fonts.
+ALLOWED_BINARIES = ["static/fonts/*.woff2"]
 # Terms that appear in this repo for reasons unrelated to your usage
 # (e.g. "Claude" in Co-Authored-By trailers, "Chrome" as the screenshot tool),
 # so never block them. Their bundle IDs are still blocked.
@@ -107,7 +109,7 @@ def check_paths(numstat, sizes, problems):
     for added, path in numstat:
         if any(fnmatch.fnmatch(path, p) for p in BLOCKED_PATHS):
             problems.append(f"{path}: private file (matches blocked path list)")
-        elif added == "-":
+        elif added == "-" and not any(fnmatch.fnmatch(path, p) for p in ALLOWED_BINARIES):
             problems.append(f"{path}: binary file (not allowed by default)")
         elif sizes.get(path, 0) > MAX_BYTES:
             problems.append(f"{path}: larger than 1 MB")
