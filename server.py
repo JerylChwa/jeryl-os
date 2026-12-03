@@ -113,6 +113,24 @@ def week(start: str | None = None):
     return out
 
 
+@app.get("/api/history")
+def history(days: int = 365, end: str | None = None):
+    """Habit results per day for the `days` days up to `end` (default today),
+    for the month/year view."""
+    if not 1 <= days <= 800:
+        raise HTTPException(400, "days must be 1-800")
+    last = dt.date.fromisoformat(iso_date(end, "end") or today())
+    first = last - dt.timedelta(days=days - 1)
+    con = db()
+    try:
+        stats = bd.day_stats(con, bd.load_apps())
+        out = habits.history(con, first, last, lambda mon: bd.week(con, mon, stats)["days"])
+    finally:
+        con.close()
+    out.update(start=first.isoformat(), end=last.isoformat(), today=today())
+    return out
+
+
 # ---- habits ----
 class Tick(BaseModel):
     done: bool

@@ -77,7 +77,7 @@ def day_stats(con, apps):
          "doom": defaultdict(float), "doom_late": defaultdict(float),
          "doom_hour": defaultdict(lambda: defaultdict(float)),
          "cat": defaultdict(lambda: defaultdict(float)), "app": defaultdict(lambda: defaultdict(float)),
-         "hour": defaultdict(lambda: defaultdict(float)), "data_through": 0}
+         "hour": defaultdict(lambda: defaultdict(float)), "data_through": 0, "device": dev}
     for b, st, en in sessions:
         if b in IGNORE: continue
         name, cat = name_cat(apps, b)
@@ -173,11 +173,13 @@ def slept_early(n, by="00:00"):
     return False if n["complete"] else None
 
 
-def week(con, monday):
-    """One row of numbers per day for the 7 days from `monday`: doom scrolling and sleep."""
+def week(con, monday, stats=None):
+    """One row of numbers per day for the 7 days from `monday`: doom scrolling and sleep.
+
+    stats: day_stats() output, to reuse across many weeks (the history view)."""
     apps, cfg = load_apps(), load_habit_config()
-    s = day_stats(con, apps)
-    dev = pick_device(con)
+    s = stats or day_stats(con, apps)
+    dev = s["device"]
     today = dt.datetime.utcfromtimestamp(dt.datetime.now(dt.timezone.utc).timestamp() + TZ).date()
     first = min(s["total"]) if s["total"] else None
     through = dt.datetime.utcfromtimestamp(s["data_through"] + TZ).date() if s["data_through"] else None

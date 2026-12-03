@@ -98,6 +98,43 @@ def for_week(con, monday, week_days):
 AUTO_VALUE = {"slept_early": lambda day: day["slept_early"]}   # True / False / None (no data)
 
 
+def history(con, start, end, week_days_for):
+    """Per-day habit results from start to end (dates), for the month/year view.
+
+    week_days_for(monday) -> metrics.week()["days"]. Each day lists the habits that
+    existed then, with v = True (done) / False (not done) / None (no phone data),
+    and that habit's progress for its week. Per habit: how often it was hit
+    (days for daily habits, weeks reaching the target for weekly ones).
+    """
+    days, per = [], {}
+    mon = monday_of(start)
+    while mon <= end:
+        wdays = week_days_for(mon)
+        future = {d["date"]: d["future"] for d in wdays}
+        hs = for_week(con, mon, wdays)
+        for h in hs:
+            p = per.setdefault(h["id"], {"id": h["id"], "label": h["label"], "per_week": h["per_week"],
+                                         "hit": 0, "of": 0, "unit": "days" if h["per_week"] == 7 else "weeks"})
+            p["label"], p["per_week"] = h["label"], h["per_week"]   # latest wins
+            in_range = [d for d, v in h["days"].items()
+                        if start.isoformat() <= d <= end.isoformat() and d >= h["created"] and not future[d]]
+            if p["unit"] == "days":
+                known = [d for d in in_range if h["days"][d] is not None]
+                p["hit"] += sum(1 for d in known if h["days"][d]); p["of"] += len(known)
+            elif in_range and (mon + dt.timedelta(6)).isoformat() <= end.isoformat() or h["hit"]:
+                p["of"] += 1; p["hit"] += h["hit"]        # whole weeks, or this week once hit
+        for i in range(7):
+            d = (mon + dt.timedelta(i)).isoformat()
+            if not (start.isoformat() <= d <= end.isoformat()): continue
+            items = [{"id": h["id"], "v": h["days"][d], "daily": h["per_week"] == 7,
+                      "week_done": h["done"], "week_target": h["target"]}
+                     for h in hs if d >= h["created"]]
+            days.append({"date": d, "future": future[d], "items": items})
+        mon += dt.timedelta(7)
+    order = [h for h in list_all(con, end) if h["id"] in per]
+    return {"days": days, "habits": [per[h["id"]] for h in order]}
+
+
 def _slug(con, label):
     base = re.sub(r"[^a-z0-9]+", "_", label.lower()).strip("_")[:30] or "habit"
     hid, n = base, 2
