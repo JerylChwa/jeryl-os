@@ -226,7 +226,8 @@ The destination can be overridden with `JERYL_OS_BACKUP_DIR`. To restore: `gunzi
 | **No Docker** | One machine. The data source (a protected macOS folder) and scheduling (launchd) are macOS-specific and not reachable from a container. | Deploying to a server |
 | **launchd, not cron** | launchd is the supported macOS service manager. It catches up after sleep, restarts crashed services and starts them at login. | n/a |
 | **Copy-only C helper for FDA** | Narrowest possible use of an all-or-nothing permission. Everything else runs unprivileged. | A narrower macOS permission becomes available |
-| **Single-file front end, same origin** | No build tooling or CORS. Fast to change. | The UI outgrows vanilla JS |
+| **Plain HTML pages, same origin** | No build tooling or CORS. Fast to change. | The UI outgrows vanilla JS |
+| **Habits in SQLite, not a config file** | The page can add and edit them, they are backed up with the ticks, and target changes are kept per week so past weeks stay accurate. | n/a |
 | **Compute on request, no cache** | Milliseconds at this scale, and nothing can go stale. | Responses become noticeably slow |
 | **Daily fetch, not continuous** | Every fetch captures all events since the last one, so frequency only affects freshness, and Apple's sync is the bottleneck anyway. | n/a |
 
@@ -306,7 +307,7 @@ launchd/
   fetch_helper.c          source of bin/jeryl-os-fetch (the only FDA program)
   install.sh              builds the helper, sets up venv, installs both agents
 .githooks/                privacy checks for commits and pushes
-.claude/skills/           Claude Code skill for screenshot-driven UI work
+.claude/skills/           Claude Code skills: screenshot-driven UI work, pre-push docs check
 CLAUDE.md                 rules for contributors and AI assistants
 ```
 
