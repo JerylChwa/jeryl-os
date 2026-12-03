@@ -2,7 +2,7 @@
 
 A personal habit tracker built around phone use. It reads iPhone Screen Time data that macOS syncs to the Mac, stores it permanently in SQLite, and serves a local web app: a week board of doom scrolling, sleep and habits, plus a details page for deeper phone analysis.
 
-Everything runs on one Mac, for one user. Nothing is exposed to the network.
+Everything runs on one Mac, for one user. Nothing is exposed to the network; the only outbound requests go to the GitHub API, to fill in the Coding habit from your pushes.
 
 - [Architecture](#architecture)
 - [Components](#components)
@@ -46,6 +46,8 @@ Two launchd agents (macOS's built-in service manager) keep it running without ma
 |---|---|---|
 | `local.jeryl-os.fetch` | `bin/jeryl-os-fetch` (stage 1) | Daily at 12:00, or on next wake; also on demand |
 | `local.jeryl-os.server` | `server.py` (stage 3, and stages 2 and 4 on request) | Always: started at login, restarted if it exits |
+
+Separately, the server asks GitHub for your pushes so the Coding habit fills itself in (see [Evidence sources](#evidence-sources-githubpy)).
 
 ## Components
 
@@ -124,11 +126,13 @@ All state lives in one SQLite file:
 | `devices` | device ID, OS build, platform | updated on every parse |
 | `files` | source files already parsed | updated on every parse |
 | `ingest_runs` | one row per parse run | append-only |
-| `habits` | habit list: name, kind (manual or auto), order, created, archived | edited from the page; never rebuilt |
+| `habits` | habit list: name, kind (manual or auto), source of an auto habit (`phone`, `github`), order, created, archived | edited from the page; never rebuilt |
 | `habit_targets` | `(habit, week_start) → per_week`: weekly target from that week on | edited from the page; never rebuilt |
 | `habit_log` | `(date, habit, done)` habit ticks | written by the API; never rebuilt |
+| `evidence` | `(source, ref) → date, time, detail`: things that happened, e.g. a push to GitHub | append-only |
+| `source_checks` | per source: last try, last successful check, last error | updated on every check |
 
-`events` (once Biome has expired the originals) and the three habit tables cannot be regenerated, which is why backups exist (see below).
+`events` (once Biome has expired the originals), the habit tables and `evidence` cannot be regenerated, which is why backups exist (see below).
 
 ### 5. Server and API: `server.py`
 
@@ -146,14 +150,23 @@ A FastAPI application served by uvicorn on `127.0.0.1:8765`. It serves the pages
 | `POST /api/habits/order` | set display order, body `{"ids": [...]}` |
 | `PUT /api/habits/{date}/{habit}` | tick or untick a habit, body `{"done": true}` |
 | `GET /api/history?days=&end=` | habit results per day and per-habit hit rates, for the progress view (`habits.history`) |
-| `POST /api/refresh` | run the fetch agent, wait for it, then parse new files |
+| `POST /api/refresh` | run the fetch agent, wait for it, then parse new files; also checks GitHub |
+| `POST /api/sources/check?force=` | ask GitHub for new pushes; skipped if today already has one or the last try was under 10 minutes ago, unless `force=true` |
 | `GET /docs`, `GET /redoc` | interactive API documentation (Swagger UI, ReDoc) |
 
 **Computation** (`metrics.py`) works on the `sessions` table at request time. It splits sessions into hourly buckets in local time, then aggregates them per day: total time, doom scrolling (apps listed under `_doom` in `apps.json`), time between 23:00 and 04:00, app switches, categories, apps and a weekday × hour grid of doom scrolling. The first and last days of the data are partial, so they are drawn in the chart but excluded from averages.
 
 **Nights.** A night runs from 12:00 to 12:00 the next day. Sessions less than 10 minutes apart are merged into blocks. The phone-down time is the start of the longest gap of 3 hours or more that begins between 21:00 and 06:00. "Slept early" means that time is at or before `slept_early_by` in `habits.json` (default midnight).
 
-**Habits** (`habits.py`). Every habit has a weekly target from 1 to 7 times (7 means every day); a week is hit when ticks reach the target. Targets are stored with the week they start from, so changing one never rewrites past weeks. A habit added mid-week only counts the days since it was added, with its target scaled down to match. Archiving hides a habit from that week on and keeps its ticks. "Slept early" is an `auto` habit: its days come from the phone data and it cannot be ticked. Re-computing on every request takes milliseconds at this data volume and avoids keeping a cache in sync.
+**Habits** (`habits.py`). Every habit has a weekly target from 1 to 7 times (7 means every day); a week is hit when ticks reach the target. Targets are stored with the week they start from, so changing one never rewrites past weeks. A habit added mid-week only counts the days since it was added, with its target scaled down to match. Archiving hides a habit from that week on and keeps its ticks. `auto` habits fill themselves in and cannot be ticked: "Slept early" from the phone data, "Coding" from GitHub pushes (below). For a GitHub habit, a day is a miss only once GitHub has been checked on or after it; before that it shows as unknown. Ticks made by hand before a habit became automatic are kept and shown as self-reported, but don't count. Re-computing on every request takes milliseconds at this data volume and avoids keeping a cache in sync.
+
+#### Evidence sources: `github.py`
+
+"Coding" counts a day if you pushed to GitHub that day, whenever the commits were made. Each check is one request for your repos sorted by latest push, plus one request per repo pushed since the last check, for that repo's activity log (`GET /repos/{repo}/activity`), which records every push with its time. Each push is stored once in `evidence`, keyed by its activity ID; days are local dates (a push at 00:30 counts for the new day).
+
+Checks run when the week board opens (unless today already has a push, or the last try was under 10 minutes ago), on **Refresh data**, and once a day after noon from the server's hourly loop, so days you never open the page are still recorded. If a check fails, the next one starts from the last successful one, an hour earlier to allow for slow recording on GitHub's side.
+
+The account-wide events feed (`GET /users/{user}/events`) looks like the obvious source but was tested and missed most pushes, so it isn't used.
 
 **Security.** The server is local-only, but other websites open in the same browser can still try to reach it. Two checks guard against that:
 
@@ -197,7 +210,7 @@ The common alternative, a separately built single-page app served by a dev serve
 **Week board** (`/`), one column per day, Monday to Sunday:
 - doom scrolling per day, and after 11pm that night, shaded amber by amount
 - slept early, filled in automatically from the phone-down time
-- one row per habit with its weekly target; click to tick (future days can't be ticked)
+- one row per habit with its weekly target; click to tick (future days can't be ticked). Coding fills in from GitHub pushes instead; hover a day to see which repos. If GitHub isn't set up or a check fails, the row says so
 - progress against each target, weekly doom totals, and ‹ › to move between weeks
 - **Edit habits** (or `/#edit`): add, rename, retarget, reorder, archive and restore habits
 - **Progress**, past month (a calendar) or past year (one column per week): each day is greener the more habits were done. Full green means every daily habit was done; weekly habits add green on days they're done but don't count against other days. Hovering a day lists what was done (✓), missed (✗) or not due that day (–), with weekly progress. Below the grid: each habit's hit rate, in days for daily habits and in weeks reaching the target for weekly ones. `?progress=year` opens the year view
@@ -230,6 +243,8 @@ The destination can be overridden with `JERYL_OS_BACKUP_DIR`. To restore: `gunzi
 | **Copy-only C helper for FDA** | Narrowest possible use of an all-or-nothing permission. Everything else runs unprivileged. | A narrower macOS permission becomes available |
 | **Plain HTML pages, same origin** | No build tooling or CORS. Fast to change. | The UI outgrows vanilla JS |
 | **Habits in SQLite, not a config file** | The page can add and edit them, they are backed up with the ticks, and target changes are kept per week so past weeks stay accurate. | n/a |
+| **GitHub repo activity, not the events feed** | The events feed missed most pushes in testing. The repo activity log is complete and gives exact push times, at one request per repo pushed since the last check. | GitHub fixes the feed, or you push to many repos a day |
+| **Count pushes, not commits** | A push is a clear, dated action that can't land on a past day. Commits made offline count on the day they're pushed. | n/a |
 | **Compute on request, no cache** | Milliseconds at this scale, and nothing can go stale. | Responses become noticeably slow |
 | **Daily fetch, not continuous** | Every fetch captures all events since the last one, so frequency only affects freshness, and Apple's sync is the bottleneck anyway. | n/a |
 
@@ -237,12 +252,12 @@ The destination can be overridden with `JERYL_OS_BACKUP_DIR`. To restore: `gunzi
 
 This repository is public, and the data it processes is personal. They are kept apart in two layers:
 
-1. **Git-ignored local data:** `raw/`, `*.db`, `dashboard.html`, `apps.json` (the real app → name/category map; `apps.example.json` is the public template), `logs/`, `bin/`, `.screenshots/` and `CLAUDE.local.md`.
+1. **Git-ignored local data:** `raw/`, `*.db`, `dashboard.html`, `apps.json` (the real app → name/category map; `apps.example.json` is the public template), `sources.json` (GitHub token), `logs/`, `bin/`, `.screenshots/` and `CLAUDE.local.md`.
 2. **Git hooks** in `.githooks/`, which block commits and pushes that would leak data:
 
 | Hook | Checks |
 |---|---|
-| `pre-commit` | private paths (even with `git add -f`), binaries, files over 1 MB, and personal identifiers in added lines |
+| `pre-commit` | private paths (even with `git add -f`), binaries, files over 1 MB, and personal identifiers or GitHub tokens in added lines |
 | `commit-msg` | personal identifiers in the commit message |
 | `pre-push` | everything above, for every commit being pushed |
 
@@ -268,6 +283,12 @@ git config core.hooksPath .githooks   # enable privacy hooks
 
 Then grant Full Disk Access to `bin/jeryl-os-fetch`: System Settings → Privacy & Security → Full Disk Access → add the file and switch it on.
 
+For the Coding habit, create a GitHub token: GitHub → Settings → Developer settings → Fine-grained tokens → Generate. Choose **All repositories** and leave the permissions at the default read-only Metadata. Then:
+
+```bash
+cp sources.example.json sources.json && chmod 600 sources.json   # paste the token into it
+```
+
 **Use:**
 
 | Task | How |
@@ -288,6 +309,7 @@ Then grant Full Disk Access to `bin/jeryl-os-fetch`: System Settings → Privacy
 | `SCREENTIME_DB` | `./screentime.db` | database location |
 | `JERYL_OS_PORT` | `8765` | server port |
 | `JERYL_OS_BACKUP_DIR` | iCloud Drive/jeryl-os-backups | backup location |
+| `JERYL_OS_SOURCES` | `./sources.json` | GitHub token file |
 | `FETCH_HOUR` | `12` | hour of the daily fetch (read by `install.sh`) |
 
 ## Project layout
@@ -296,6 +318,7 @@ Then grant Full Disk Access to `bin/jeryl-os-fetch`: System Settings → Privacy
 server.py                 FastAPI app: page, API, refresh, backup thread
 metrics.py                week(), night(), compute(): figures for the pages
 habits.py                 habit storage, weekly targets and progress
+github.py                 Coding habit evidence: your pushes, from GitHub
 parse_biome.py            SEGB/protobuf parser → events, sessions
 backup.py                 daily gzip snapshots of screentime.db
 web/index.html            week board (main page)
@@ -304,6 +327,7 @@ static/                   shared CSS and self-hosted fonts
 dashboard.sh              refresh data, then open the page
 habits.json               slept-early cutoff
 apps.example.json         template for apps.json (bundle ID → name, category)
+sources.example.json      template for sources.json (GitHub token)
 requirements.txt          Python dependencies (FastAPI, uvicorn)
 launchd/
   fetch_helper.c          source of bin/jeryl-os-fetch (the only FDA program)
@@ -322,4 +346,5 @@ CLAUDE.md                 rules for contributors and AI assistants
 - **Retention.** Biome keeps about 28 days. The daily fetch covers this provided the Mac is awake and logged in at least every few weeks.
 - **`raw/` only grows** (about 165 MB a month across all synced devices). Pruning parsed files is not implemented.
 - **No official API.** Apple's Screen Time API (`DeviceActivityReport`) keeps usage data inside a sandboxed extension, so the Biome store is the only source of raw data.
+- **Coding means pushing.** Work that isn't pushed to GitHub (local-only commits, other platforms) doesn't count. Private repos owned by an organisation are only seen if the organisation allows fine-grained tokens.
 - **Categories are manual.** App names and categories come from `apps.json`; unknown apps appear under their bundle ID's last component as "Other".
