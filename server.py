@@ -18,7 +18,8 @@ PORT = int(os.environ.get("JERYL_OS_PORT", "8765"))
 FETCH_JOB = f"gui/{os.getuid()}/local.jeryl-os.fetch"
 LOCAL_HOSTS = ["127.0.0.1", "localhost"]
 
-app = FastAPI(title="jeryl-os", docs_url=None, redoc_url=None, openapi_url=None)
+# API docs: Swagger UI at /docs, ReDoc at /redoc (local only, like everything else).
+app = FastAPI(title="jeryl-os", description="Local API over screentime.db: dashboard numbers, habits, refresh.")
 
 # Only answer requests addressed to this machine by name. Blocks DNS-rebinding,
 # where a website points its own domain at 127.0.0.1 to read local servers.
@@ -69,13 +70,15 @@ def iso_date(v, name):
         raise HTTPException(400, f"{name} must be YYYY-MM-DD")
 
 
-@app.get("/", response_class=HTMLResponse)
+@app.get("/", response_class=HTMLResponse, include_in_schema=False)
 def page():
     return open(os.path.join(HERE, "dashboard_template.html")).read()
 
 
 @app.get("/api/summary")
 def summary(start: str | None = None, end: str | None = None):
+    """Everything the dashboard shows for [start, end] (YYYY-MM-DD, inclusive).
+    Defaults to the last 28 full days."""
     con = db()
     try:
         return bd.compute(con, iso_date(start, "start"), iso_date(end, "end"))
@@ -86,6 +89,8 @@ def summary(start: str | None = None, end: str | None = None):
 # ---- habits ----
 @app.get("/api/habits")
 def habits(start: str | None = None, end: str | None = None):
+    """Habit list plus which habits were ticked on each day of [start, end].
+    Defaults to the 14 days ending today."""
     end = iso_date(end, "end") or today()
     start = iso_date(start, "start") or (dt.date.fromisoformat(end) - dt.timedelta(13)).isoformat()
     con = db()
@@ -105,6 +110,7 @@ class Tick(BaseModel):
 
 @app.put("/api/habits/{date}/{habit}")
 def set_habit(date: str, habit: str, tick: Tick):
+    """Tick (done=true) or untick a habit for a day. Habit ids come from habits.json."""
     date = iso_date(date, "date")
     if date > today():
         raise HTTPException(400, "can't tick a future day")
@@ -151,6 +157,7 @@ def _fetch():
 
 @app.post("/api/refresh")
 def refresh():
+    """Copy new Biome files via the fetch job, then parse them into screentime.db."""
     if not _refresh_lock.acquire(blocking=False):
         raise HTTPException(409, "a refresh is already running")
     try:

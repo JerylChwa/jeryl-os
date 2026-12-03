@@ -64,6 +64,8 @@ Ingest is **incremental**: `events` is permanent and unique on `(device, ts, bun
 - `GET /api/habits`, `PUT /api/habits/<date>/<habit>`: habit ticks, stored in `screentime.db` (`habit_log`); the list is in `habits.json`
 - `POST /api/refresh`: run the fetch job, then parse
 
+Interactive API docs (Swagger UI) are at http://127.0.0.1:8765/docs, ReDoc at `/redoc`.
+
 The server also writes a daily compressed backup of `screentime.db` (`backup.py`) to iCloud Drive → `jeryl-os-backups/` (override with `JERYL_OS_BACKUP_DIR`), keeping the last 30. Restore with `gunzip -c <backup> > screentime.db`. Data stays in the one SQLite file: no Docker or database server needed for a single-user local app. The server listens on 127.0.0.1 only, rejects requests for other hostnames (DNS rebinding) and refuses cross-site writes. `python3 build_dashboard.py` still bakes a static `dashboard.html` without the server. The dashboard shows:
 - a date range picker (7/28/90 days, all, or custom; kept in the URL)
 - KPIs for the range compared with the period before (screen time, after-11pm time, app switches)
