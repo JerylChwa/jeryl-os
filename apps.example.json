@@ -30,5 +30,9 @@
   "com.example.somegame": [
     "Some Game",
     "Games"
+  ],
+  "_doom": [
+    "com.google.ios.youtube",
+    "com.burbn.instagram"
   ]
 }

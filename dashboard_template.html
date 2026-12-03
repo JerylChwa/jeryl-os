@@ -233,7 +233,7 @@ function drawNight(N){
  [["midnight",720],["6am",1080],["noon",0],["6pm",360]].forEach(([t,m])=>{const[x,y]=pt(m,R+W/2+30);
   s+=`<text class="hour" x="${x}" y="${y+4}" text-anchor="middle">${t}</text>`});
  // use, split at the 23:00 and 04:00 boundaries so colour follows the clock
- N.sessions.forEach(x=>{const cuts=[x.s,...LATE.filter(c=>c>x.s&&c<x.e),x.e];
+ N.blocks.forEach(x=>{const cuts=[x.s,...LATE.filter(c=>c>x.s&&c<x.e),x.e];
   for(let i=0;i<cuts.length-1;i++){const a=cuts[i],b=cuts[i+1];if(b-a<.2)continue;const late=a>=LATE[0]&&a<LATE[1];
    s+=`<path d="${arc(a,Math.max(b,a+.6),R)}" fill="none" stroke="${late?"var(--sodium)":"var(--daylight)"}" stroke-width="${W}"><title>${x.app}</title></path>`}});
  if(!N.complete)s+=`<path class="nodata" d="${arc(N.data_end,1440,R-W/2-12)}"/>`;
@@ -247,7 +247,7 @@ function drawNight(N){
  $("nightdate").textContent=d.toLocaleDateString("en-GB",{weekday:"long",timeZone:"UTC"})+" night, "+d.toLocaleDateString("en-GB",{day:"numeric",month:"long",timeZone:"UTC"});
  $("putdown").textContent=N.put_down?`Phone down at ${N.put_down.t}.`:"No real break overnight.";
  const f=[];
- f.push(N.late_goal!=null?`${fmt(N.late_min)} on the phone after 11pm, against a goal of ${fmt(N.late_goal)}.`:`${fmt(N.late_min)} on the phone after 11pm.`);
+ f.push(`${fmt(N.late_min)} on the phone after 11pm.`);
  if(N.longest&&N.longest.min>=15)f.push(`Longest stretch: ${N.longest.s} to ${N.longest.e}, mostly ${N.longest.app}.`);
  if(N.picked_up)f.push(`Picked up again at ${N.picked_up.t}.`);
  if(!N.complete)f.push(`<span class="sub">Data for this night stops at ${fmtClock(N.data_end)}.</span>`);

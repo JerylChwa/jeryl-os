@@ -63,8 +63,7 @@ def today():
 
 
 def load_habits():
-    import json
-    return json.load(open(os.path.join(HERE, "habits.json")))["habits"]
+    return bd.load_habit_config()["habits"]
 
 
 def iso_date(v, name):
@@ -89,6 +88,25 @@ def summary(start: str | None = None, end: str | None = None):
         return bd.compute(con, iso_date(start, "start"), iso_date(end, "end"))
     finally:
         con.close()
+
+
+@app.get("/api/week")
+def week(start: str | None = None):
+    """Doom scrolling, sleep and habit ticks for the week (Mon-Sun) containing `start`.
+    Defaults to the current week."""
+    d = dt.date.fromisoformat(iso_date(start, "start") or today())
+    monday = d - dt.timedelta(days=d.weekday())
+    con = db()
+    try:
+        out = bd.week(con, monday)
+        rows = con.execute("select date, habit from habit_log where done=1 and date between ? and ?",
+                           (monday.isoformat(), (monday + dt.timedelta(6)).isoformat())).fetchall()
+    finally:
+        con.close()
+    ticks = {}
+    for day, h in rows: ticks.setdefault(day, []).append(h)
+    out["habits"], out["ticks"] = load_habits(), ticks
+    return out
 
 
 # ---- habits ----

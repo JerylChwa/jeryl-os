@@ -1,8 +1,21 @@
 {
+  "slept_early_by": "00:00",
   "habits": [
-    {"id": "gym",      "label": "Gym / exercise"},
-    {"id": "bedroom",  "label": "Phone out of bedroom by 11pm"},
-    {"id": "project",  "label": "Worked on side project"},
-    {"id": "reading",  "label": "Read 20 min"}
+    {
+      "id": "coding",
+      "label": "Coding / building"
+    },
+    {
+      "id": "leetcode",
+      "label": "LeetCode"
+    },
+    {
+      "id": "gym",
+      "label": "Gym"
+    },
+    {
+      "id": "run",
+      "label": "Run"
+    }
   ]
 }
