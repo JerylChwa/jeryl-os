@@ -18,9 +18,10 @@ iPhone ──(iCloud, automatic, periodic)──▶ Mac Biome store
                 ▼
           screentime.db  (SQLite: devices, events, sessions)
                 │
-                │  build_dashboard.py — aggregate + bake JSON into HTML
+                │  server.py (FastAPI, always running via launchd)
+                │  build_dashboard.compute() for any date range + habit API
                 ▼
-          dashboard.html  (static, open locally in a browser)
+          http://127.0.0.1:8765  (dashboard in the browser)
 ```
 
 ### 1. iPhone → Mac (Apple)
@@ -57,29 +58,35 @@ Events are paired (focus → unfocus) into **sessions**. Because a phone shows o
 
 Ingest is **incremental**: `events` is permanent and unique on `(device, ts, bundle, is_start)` (`INSERT OR IGNORE`), `files` records each source file's size/mtime so unchanged files are skipped, `ingest_runs` logs every run, and `sessions` is rebuilt from the full event history each time. A v0.1 database is migrated automatically.
 
-### 4. Dashboard (`build_dashboard.py`)
-This step reads `screentime.db` and `goals.json`, then fills `dashboard_template.html` with a JSON blob to produce `dashboard.html`. The dashboard shows:
-- 7-day KPIs compared with the week before (screen time, after-11pm time, app switches)
+### 4. Dashboard (`server.py` + `build_dashboard.py`)
+`server.py` is a small FastAPI app that launchd keeps running at http://127.0.0.1:8765. It serves `dashboard_template.html`, which loads its numbers from the API:
+- `GET /api/summary?start=&end=`: everything on the page for a date range (`build_dashboard.compute`)
+- `GET /api/habits`, `PUT /api/habits/<date>/<habit>`: habit ticks, stored in `screentime.db` (`habit_log`); the list is in `habits.json`
+- `POST /api/refresh`: run the fetch job, then parse
+
+Data stays in the one SQLite file: no Docker or database server needed for a single-user local app. The server listens on 127.0.0.1 only, rejects requests for other hostnames (DNS rebinding) and refuses cross-site writes. `python3 build_dashboard.py` still bakes a static `dashboard.html` without the server. The dashboard shows:
+- a date range picker (7/28/90 days, all, or custom; kept in the URL)
+- KPIs for the range compared with the period before (screen time, after-11pm time, app switches)
 - daily screen time split by category, with a goal line
-- top apps (last 7 days / all data)
+- top apps
 - a weekday × hour heatmap, with 11pm–4am highlighted
-- goals with streaks and 28-day hit/miss history (targets set in `goals.json`)
+- goals with streaks and hit/miss history (targets set in `goals.json`)
+- habits you tick off per day, with the last 14 days
 - month-over-month table
-- a placeholder for manual habits (not wired up yet)
 
 ### Run it
 One-time setup:
 ```bash
-./launchd/install.sh   # build bin/jeryl-os-fetch + install the daily job
+./launchd/install.sh   # venv, build bin/jeryl-os-fetch, install fetch job + server
 # then: System Settings → Privacy & Security → Full Disk Access → add bin/jeryl-os-fetch
 ```
 Day to day:
 ```bash
-./dashboard.sh             # fetch → parse → build → open
-./dashboard.sh --no-fetch  # rebuild from what's already in raw/
+open http://127.0.0.1:8765   # or bookmark it; "Refresh data" fetches new data
+./dashboard.sh              # same, from the terminal: refresh then open
 ./launchd/install.sh uninstall
 ```
-Logs: `logs/fetch.log`.
+Logs: `logs/fetch.log`, `logs/server.log`. After changing Python code, restart the server: `launchctl kickstart -k gui/$(id -u)/local.jeryl-os.server`.
 
 ## Keeping personal data out of this public repo
 All personal data (`raw/`, `screentime.db`, `dashboard.html`, `apps.json`, `logs/`) stays local and is git-ignored. Git hooks in `.githooks/` add a second layer: they block commits or pushes that force-add private files, add binaries or files over 1 MB, or contain personal identifiers (your app names, device IDs, email, home path) in code or commit messages. The identifier list is built from your local private files when the hooks run, so it is never committed. Enable the hooks once per clone:
@@ -98,7 +105,6 @@ Rules for contributors (and Claude) are in `CLAUDE.md`.
 - **"App switches" is not the same as phone pickups.** It counts every focus change.
 - **No official API.** Apple's Screen Time API (`DeviceActivityReport`) keeps usage data inside a sandboxed extension that can't export it outside the EU, so the Mac Biome route is the only way to get raw data.
 - **SQLite on the Cowork mount** fails with a disk I/O error. Writing the DB elsewhere works (`SCREENTIME_DB=/path/to/db`).
-- **Static dashboard.** There's no server, no interactivity beyond hover and tabs, and nothing on mobile yet.
 - **App names and categories** come from a hand-written `apps.json` (git-ignored, since it reveals which apps you use; copy `apps.example.json` to start). Unknown apps fall into "Other".
 
 ## Next steps

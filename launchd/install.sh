@@ -1,25 +1,29 @@
 #!/usr/bin/env bash
-# Install (or remove) the jeryl-os fetch job.
-#   ./launchd/install.sh            build helper, write LaunchAgent, load it
-#   ./launchd/install.sh uninstall  unload and remove the LaunchAgent
+# Install (or remove) jeryl-os's two LaunchAgents.
+#   ./launchd/install.sh            set up venv, build helper, write + load agents
+#   ./launchd/install.sh uninstall  unload and remove both agents
 #
-# The job runs bin/jeryl-os-fetch once a day (and whenever ./dashboard.sh asks).
-# It only copies Biome data into raw/; parsing happens in dashboard.sh, which
-# needs no special permissions.
+# local.jeryl-os.fetch   runs bin/jeryl-os-fetch daily (and when the dashboard asks).
+#                        It only copies Biome data into raw/; it is the only thing
+#                        with Full Disk Access.
+# local.jeryl-os.server  keeps server.py running at http://127.0.0.1:8765
+#                        (restarted if it crashes, started at login).
 set -euo pipefail
 
 LABEL=local.jeryl-os.fetch
+SERVER_LABEL=local.jeryl-os.server
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 HELPER="$REPO/bin/jeryl-os-fetch"
 PLIST="$HOME/Library/LaunchAgents/$LABEL.plist"
+SERVER_PLIST="$HOME/Library/LaunchAgents/$SERVER_LABEL.plist"
 LOG="$REPO/logs/fetch.log"
 DOMAIN="gui/$(id -u)"
 FETCH_HOUR="${FETCH_HOUR:-12}"   # daily safety-net run; if asleep, runs on next wake
 
 if [[ "${1:-}" == "uninstall" ]]; then
-  launchctl bootout "$DOMAIN/$LABEL" 2>/dev/null || true
-  rm -f "$PLIST"
-  echo "Removed $LABEL. (bin/ and logs/ left in place.)"
+  for l in "$LABEL" "$SERVER_LABEL"; do launchctl bootout "$DOMAIN/$l" 2>/dev/null || true; done
+  rm -f "$PLIST" "$SERVER_PLIST"
+  echo "Removed $LABEL and $SERVER_LABEL. (bin/, logs/ and .venv/ left in place.)"
   exit 0
 fi
 
@@ -58,3 +62,34 @@ plutil -lint "$PLIST" >/dev/null
 launchctl bootout "$DOMAIN/$LABEL" 2>/dev/null || true
 launchctl bootstrap "$DOMAIN" "$PLIST"
 echo "Loaded $LABEL: fetches daily at $FETCH_HOUR:00, log at $LOG"
+
+# 4. Python environment for the server.
+if [[ ! -x "$REPO/.venv/bin/python" ]]; then
+  if command -v pyenv >/dev/null 2>&1; then PY="$(pyenv which python3)"; else PY="$(command -v python3)"; fi
+  "$PY" -m venv "$REPO/.venv"
+fi
+"$REPO/.venv/bin/pip" install -q -r "$REPO/requirements.txt"
+
+# 5. Server agent: always running, restarted if it exits.
+cat > "$SERVER_PLIST" <<EOF
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>            <string>$SERVER_LABEL</string>
+  <key>ProgramArguments</key>
+  <array><string>$REPO/.venv/bin/python</string><string>$REPO/server.py</string></array>
+  <key>WorkingDirectory</key> <string>$REPO</string>
+  <key>RunAtLoad</key>        <true/>
+  <key>KeepAlive</key>        <true/>
+  <key>ThrottleInterval</key> <integer>10</integer>
+  <key>ProcessType</key>      <string>Background</string>
+  <key>StandardOutPath</key>  <string>$REPO/logs/server.log</string>
+  <key>StandardErrorPath</key><string>$REPO/logs/server.log</string>
+</dict>
+</plist>
+EOF
+plutil -lint "$SERVER_PLIST" >/dev/null
+launchctl bootout "$DOMAIN/$SERVER_LABEL" 2>/dev/null || true
+launchctl bootstrap "$DOMAIN" "$SERVER_PLIST"
+echo "Loaded $SERVER_LABEL: http://127.0.0.1:8765, log at $REPO/logs/server.log"
