@@ -12,7 +12,7 @@ Where it lives (all git-ignored, all local only):
 |---|---|
 | `raw/` | copied Biome files (every app event) |
 | `screentime.db` | parsed events/sessions |
-| `dashboard.html` | generated dashboard with real numbers baked in |
+| `dashboard.html` | old static export with real numbers (no longer generated; still ignored) |
 | `apps.json` | real app → name/category map (`apps.example.json` is the public stand-in) |
 | `logs/`, `bin/` | fetch logs, compiled helper (contains an absolute path) |
 | `CLAUDE.local.md` | private handoff notes |

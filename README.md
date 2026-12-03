@@ -1,6 +1,6 @@
 # jeryl-os
 
-A personal dashboard for tracking phone usage, habits and goals over time. It reads iPhone Screen Time data that macOS syncs to the Mac, stores it permanently in SQLite, and serves a local web dashboard with date-range analysis, goals and manual habit tracking.
+A personal habit tracker built around phone use. It reads iPhone Screen Time data that macOS syncs to the Mac, stores it permanently in SQLite, and serves a local web app: a week board of doom scrolling, sleep and habits, plus a details page for deeper phone analysis.
 
 Everything runs on one Mac, for one user. Nothing is exposed to the network.
 
@@ -36,7 +36,7 @@ The system is a four-stage pipeline: **collect → copy → parse → serve**, p
                                            ▼
                               ┌─────────────────────────┐
                               │ Browser                 │  http://127.0.0.1:8765
-                              │ dashboard               │
+                              │ week board + details    │
                               └─────────────────────────┘
 ```
 
@@ -130,18 +130,21 @@ All state lives in one SQLite file:
 
 ### 5. Server and API: `server.py`
 
-A FastAPI application served by uvicorn on `127.0.0.1:8765`. It serves the dashboard page and a JSON API from the same process and port:
+A FastAPI application served by uvicorn on `127.0.0.1:8765`. It serves the pages and a JSON API from the same process and port:
 
 | Method and path | Purpose |
 |---|---|
-| `GET /` | the dashboard page (`dashboard_template.html`) |
-| `GET /api/summary?start=&end=` | all dashboard figures for a date range (`build_dashboard.compute`) |
-| `GET /api/habits?start=&end=` | habit list, plus which habits were ticked on each day |
+| `GET /` | the week board (`web/index.html`) |
+| `GET /details` | the phone details page (`web/details.html`) |
+| `GET /api/week?start=` | one Monday–Sunday week: doom scrolling, sleep, habit list and ticks (`metrics.week`) |
+| `GET /api/summary?start=&end=` | phone details for a date range (`metrics.compute`) |
 | `PUT /api/habits/{date}/{habit}` | tick or untick a habit, body `{"done": true}` |
 | `POST /api/refresh` | run the fetch agent, wait for it, then parse new files |
 | `GET /docs`, `GET /redoc` | interactive API documentation (Swagger UI, ReDoc) |
 
-**Computation** (`build_dashboard.compute`) works on the `sessions` table at request time. It splits sessions into hourly buckets in local time, then aggregates them per day: total time, time between 23:00 and 04:00, app switches, categories, apps and the weekday × hour grid. It returns figures for the requested range and for the period of equal length before it. The first and last days of the data are partial, so they are drawn in the chart but excluded from averages and goals. Re-computing on every request takes milliseconds at this data volume and avoids keeping a cache in sync.
+**Computation** (`metrics.py`) works on the `sessions` table at request time. It splits sessions into hourly buckets in local time, then aggregates them per day: total time, doom scrolling (apps listed under `_doom` in `apps.json`), time between 23:00 and 04:00, app switches, categories, apps and a weekday × hour grid of doom scrolling. The first and last days of the data are partial, so they are drawn in the chart but excluded from averages.
+
+**Nights.** A night runs from 12:00 to 12:00 the next day. Sessions less than 10 minutes apart are merged into blocks. The phone-down time is the start of the longest gap of 3 hours or more that begins between 21:00 and 06:00. "Slept early" means that time is at or before `slept_early_by` in `habits.json` (default midnight). Re-computing on every request takes milliseconds at this data volume and avoids keeping a cache in sync.
 
 **Security.** The server is local-only, but other websites open in the same browser can still try to reach it. Two checks guard against that:
 
@@ -151,46 +154,48 @@ A FastAPI application served by uvicorn on `127.0.0.1:8765`. It serves the dashb
 | DNS rebinding (a website points its domain at 127.0.0.1 to read local servers) | `TrustedHostMiddleware`: only `Host: 127.0.0.1` / `localhost` is accepted |
 | Cross-site writes (a website submits requests to the local API) | POST/PUT/DELETE with a foreign `Origin` header are rejected with 403 |
 
-### 6. Front end: `dashboard_template.html`
+### 6. Front end: `web/`
 
-A single HTML file containing its own CSS and vanilla JavaScript, with charts drawn as inline SVG. It has no framework, no dependencies and no build step.
+Two HTML pages with vanilla JavaScript, sharing `static/style.css` and self-hosted fonts (`static/fonts/`, SIL Open Font License). Charts are inline SVG. It has no framework, no dependencies and no build step.
 
 **Same origin.** The server that provides the API also serves the page, so the browser loads both from one origin:
 
 ```
 Browser                                    server.py  (one process, port 8765)
    │ GET /                                      │
-   │ ─────────────────────────────────────────▶ │ page()     reads dashboard_template.html
+   │ ─────────────────────────────────────────▶ │ board_page()  reads web/index.html
    │ ◀───────────────────── HTML + CSS + JS ─── │
    │                                            │
-   │ fetch("/api/summary?start=…&end=…")        │
-   │ ─────────────────────────────────────────▶ │ summary()  compute() over screentime.db
+   │ fetch("/api/week?start=…")                 │
+   │ ─────────────────────────────────────────▶ │ week()        metrics.week + habit_log
    │ ◀────────────────────────────────── JSON ─ │
-   │ render(data): KPIs, charts, goals          │
+   │ render(week): the board                    │
    │                                            │
-   │ fetch("/api/habits") · PUT on click        │
-   │ ◀────────────────────────────────────────▶ │ habits()   habit_log
+   │ PUT /api/habits/{date}/{habit} on click    │
+   │ ◀────────────────────────────────────────▶ │ set_habit()   habit_log
 ```
 
 The page calls the API with relative URLs (`/api/...`), which resolve to the origin the page was loaded from. This has three consequences:
 
 - **No CORS.** Browsers restrict cross-origin requests, and page and API share an origin, so no CORS configuration is needed.
 - **One process to run.** There is no separate front-end server, bundler or reverse proxy.
-- **No restart for page edits.** The template is read on each request, so changes appear on reload.
+- **No restart for page edits.** Pages are read on each request, so changes appear on reload.
 
 The common alternative, a separately built single-page app served by a dev server or CDN with the API on another origin, only becomes worthwhile with a component framework or a public deployment. If a build step is added later, FastAPI's `StaticFiles` can serve its output from this same server.
 
-**State in the URL.** The selected date range is stored in the query string (`?start=&end=`), so reloads and bookmarks keep it.
+**State in the URL.** The week (`?week=`) and the details date range (`?start=&end=`) are stored in the query string, so reloads and bookmarks keep them.
 
-**Static fallback.** `python3 build_dashboard.py` writes `dashboard.html` with the data embedded, which works without the server (habits excluded).
+**Week board** (`/`), one column per day, Monday to Sunday:
+- doom scrolling per day, and after 11pm that night, shaded amber by amount
+- slept early, filled in automatically from the phone-down time
+- manual ticks for the habits in `habits.json` (future days can't be ticked)
+- weekly totals, and ‹ › to move between weeks
 
-The dashboard shows:
-- a date-range picker: 7, 28 or 90 days, all data, or custom dates
-- headline figures for the range, compared with the preceding period: average screen time, time after 23:00, app switches, goals hit
-- daily screen time stacked by category, with the daily goal line
-- top apps and a weekday × hour heatmap, with 23:00–04:00 highlighted
-- goals with streaks and per-day hit/miss history
-- habits, ticked per day, with the last 14 days
+**Phone details** (`/details`):
+- last night on a 24-hour dial, with the phone-down and pick-up times
+- headline figures for a date range (7, 28 or 90 days, all, or custom), compared with the preceding period
+- daily screen time stacked by category
+- top apps, and when you doom scroll (weekday × hour, 23:00–04:00 highlighted)
 - a month-over-month table
 
 ### 7. Backups: `backup.py`
@@ -255,9 +260,10 @@ Then grant Full Disk Access to `bin/jeryl-os-fetch`: System Settings → Privacy
 
 | Task | How |
 |---|---|
-| Open the dashboard | http://127.0.0.1:8765 (bookmark it) |
+| Open jeryl-os | http://127.0.0.1:8765 (bookmark it) |
 | Pull in new data | **Refresh data** button, or `./dashboard.sh` (refresh, then open) |
-| Change goals or habits | edit `goals.json` / `habits.json`, then reload the page |
+| Change habits or the sleep cutoff | edit `habits.json`, then reload the page |
+| Change which apps count as doom scrolling | edit `_doom` in `apps.json`, then reload |
 | Restart after Python changes | `launchctl kickstart -k gui/$(id -u)/local.jeryl-os.server` |
 | Logs | `logs/fetch.log`, `logs/server.log` |
 | Uninstall agents | `./launchd/install.sh uninstall` |
@@ -275,13 +281,14 @@ Then grant Full Disk Access to `bin/jeryl-os-fetch`: System Settings → Privacy
 
 ```
 server.py                 FastAPI app: page, API, refresh, backup thread
-build_dashboard.py        compute(): all dashboard figures for a date range
+metrics.py                week(), night(), compute(): figures for the pages
 parse_biome.py            SEGB/protobuf parser → events, sessions
 backup.py                 daily gzip snapshots of screentime.db
-dashboard_template.html   the dashboard (HTML + CSS + vanilla JS, SVG charts)
-dashboard.sh              refresh data, then open the dashboard
-goals.json                daily goal targets
-habits.json               habit list
+web/index.html            week board (main page)
+web/details.html          phone details page
+static/                   shared CSS and self-hosted fonts
+dashboard.sh              refresh data, then open the page
+habits.json               habit list and slept-early cutoff
 apps.example.json         template for apps.json (bundle ID → name, category)
 requirements.txt          Python dependencies (FastAPI, uvicorn)
 launchd/
