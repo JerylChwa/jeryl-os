@@ -23,7 +23,10 @@ h1{font-size:24px;margin:0;letter-spacing:-.02em}h2{font-size:13px;text-transfor
 .goal .t{font-weight:600}.goal .s{color:var(--mute);font-size:12px;text-align:right}
 .dots{grid-column:span 2;display:flex;gap:3px}.dots span{flex:1;height:14px;border-radius:3px}
 table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line)}th{color:var(--mute);font-weight:500;font-size:12px}
-.habit{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--line);color:var(--mute)}.habit .box{width:18px;height:18px;border:1.5px solid #3a3f4b;border-radius:5px}
+.habit{display:grid;grid-template-columns:22px 1fr auto;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--line);cursor:pointer;user-select:none}
+.habit .box{width:18px;height:18px;border:1.5px solid #3a3f4b;border-radius:5px;display:grid;place-items:center;font-size:12px;color:#0b0d12}.habit.done .box{background:var(--good);border-color:var(--good)}
+.habit .hd{display:flex;gap:3px}.habit .hd span{width:9px;height:9px;border-radius:2px;background:#262a33}.habit .hd span.on{background:var(--good)}
+.hnav{float:right;display:flex;align-items:center;gap:6px;text-transform:none;letter-spacing:0;color:var(--text);font-weight:500;margin-top:-4px}.btn.sm{padding:2px 8px}
 .tag{font-size:11px;background:#232836;color:var(--accent);padding:2px 7px;border-radius:6px;margin-left:8px;vertical-align:middle}
 svg text{fill:var(--mute);font-size:10px}
 .hdr-r{display:flex;align-items:center;gap:12px}.btn{background:#1f232c;color:var(--text);border:1px solid var(--line);border-radius:8px;padding:6px 12px;font:inherit;font-size:12px;cursor:pointer}.btn:hover{border-color:var(--accent)}.btn:disabled{opacity:.5;cursor:wait}
@@ -48,17 +51,10 @@ svg text{fill:var(--mute);font-size:10px}
   <div class="card c7"><h2>When you use your phone <span class="sub" style="text-transform:none;letter-spacing:0">· avg minutes per hour</span></h2><div id="heat"></div></div>
 
   <div class="card c6"><h2>Goals</h2><div id="goals"></div></div>
-  <div class="card c6"><h2>Month over month</h2><div id="monthly"></div>
-    <p class="sub">Your phone only keeps ~4 weeks of history, but jeryl-os saves a copy every day, so this table keeps growing month by month.</p>
-    <div id="habits-card">
-    <h2 style="margin-top:22px">Habits <span class="tag">next up</span></h2>
-    <div class="habit"><span class="box"></span>Gym / exercise</div>
-    <div class="habit"><span class="box"></span>Phone out of bedroom by 11pm</div>
-    <div class="habit"><span class="box"></span>Worked on side project</div>
-    <div class="habit"><span class="box"></span>Read 20 min</div>
-    <p class="sub">Manual habits aren't wired up yet; this is where they'll live.</p>
-    </div>
-  </div>
+  <div class="card c6" id="habits-card"><h2>Habits <span class="hnav"><button class="btn sm" id="hprev">‹</button><span id="hdate"></span><button class="btn sm" id="hnext">›</button></span></h2>
+    <div id="habits"><p class="sub">Habit tracking needs the local server (http://127.0.0.1:8765).</p></div></div>
+  <div class="card c12"><h2>Month over month</h2><div id="monthly"></div>
+    <p class="sub">Your phone only keeps ~4 weeks of history, but jeryl-os saves a copy every day, so this table keeps growing month by month.</p></div>
 </div></div>
 <script>
 const CAT={Games:"#e0675f",Social:"#c77dff",Messaging:"#4fbf8a",Career:"#7aa2ff",Browsing:"#e3b04b",Music:"#56c4d6",Utility:"#8b92a3",Productivity:"#9fe870",Other:"#5a6170"};
@@ -140,9 +136,24 @@ function syncToolbar(D){const rs=$("rs"),re=$("re");
   b.classList.toggle("on",D.range[1]===D.last_full&&(d==="all"?D.range[0]<=D.available[0]:D.range[0]===s&&s>D.available[0]))})}
 document.querySelectorAll("#presets button").forEach(b=>b.onclick=()=>{if(!LAST)return;const d=b.dataset.d;
  setRange(d==="all"?LAST.available[0]:addDays(LAST.last_full,1-+d),LAST.last_full)});
+// habits: tick the selected day; dots show the 14 days up to it
+let HDAY=null;
+async function loadHabits(){const r=await fetch(`/api/habits${HDAY?"?end="+HDAY:""}`);const H=await r.json();HDAY=HDAY||H.today;
+ $("hdate").textContent=HDAY===H.today?"Today":new Date(HDAY+"T00:00:00Z").toLocaleDateString(undefined,{weekday:"short",day:"numeric",month:"short",timeZone:"UTC"});
+ $("hnext").disabled=HDAY>=H.today;
+ const days=[...Array(14)].map((_,i)=>addDays(HDAY,i-13)),done=(d,h)=>(H.log[d]||[]).includes(h);
+ $("habits").innerHTML=H.habits.map(h=>{const on=done(HDAY,h.id),n=days.slice(-7).filter(d=>done(d,h.id)).length;
+  return `<div class="habit${on?" done":""}" data-h="${h.id}" data-on="${on}"><span class="box">${on?"✓":""}</span><span>${h.label}</span>
+   <span class="hd" title="last 14 days · ${n}/7 this week">${days.map(d=>`<span class="${done(d,h.id)?"on":""}" title="${d}"></span>`).join("")}</span></div>`}).join("")
+  +`<p class="sub">Click to tick · ‹ › to fill in earlier days · edit the list in habits.json</p>`;
+ document.querySelectorAll(".habit").forEach(el=>el.onclick=async()=>{
+  await fetch(`/api/habits/${HDAY}/${el.dataset.h}`,{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({done:el.dataset.on!=="true"})});
+  loadHabits()})}
+$("hprev").onclick=()=>{HDAY=addDays(HDAY,-1);loadHabits()};
+$("hnext").onclick=()=>{HDAY=addDays(HDAY,1);loadHabits()};
 $("rs").onchange=$("re").onchange=()=>{if($("rs").value&&$("re").value)setRange($("rs").value,$("re").value)};
-if(BAKED)render(BAKED);
-else{const b=$("refresh");b.hidden=false;$("toolbar").hidden=false;
+if(BAKED){render(BAKED);$("hprev").hidden=$("hnext").hidden=true}
+else{const b=$("refresh");b.hidden=false;$("toolbar").hidden=false;loadHabits();
  b.onclick=async()=>{b.disabled=true;b.textContent="Refreshing…";
   try{const r=await(await fetch("/api/refresh",{method:"POST"})).json();
    b.title=[r.fetch&&r.fetch.message,r.parse&&r.parse.message].filter(Boolean).join("\n");await load()}

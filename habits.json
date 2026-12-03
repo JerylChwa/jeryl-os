@@ -1,0 +1,8 @@
+{
+  "habits": [
+    {"id": "gym",      "label": "Gym / exercise"},
+    {"id": "bedroom",  "label": "Phone out of bedroom by 11pm"},
+    {"id": "project",  "label": "Worked on side project"},
+    {"id": "reading",  "label": "Read 20 min"}
+  ]
+}

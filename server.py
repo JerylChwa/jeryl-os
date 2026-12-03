@@ -8,6 +8,7 @@ import datetime as dt, os, sqlite3, subprocess, sys, threading, time
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import HTMLResponse, JSONResponse
+from pydantic import BaseModel
 
 import build_dashboard as bd
 
@@ -37,6 +38,28 @@ def db():
     return sqlite3.connect(bd.DB, timeout=10)
 
 
+def init_db():
+    """Habit ticks live next to the screen time data. Unlike the Biome-derived
+    tables they can't be regenerated, so they're never dropped or rebuilt."""
+    con = db()
+    con.execute("""create table if not exists habit_log(
+        date text not null, habit text not null, done int not null, updated_at real not null,
+        primary key (date, habit))""")
+    con.commit(); con.close()
+
+
+init_db()
+
+
+def today():
+    return dt.datetime.utcfromtimestamp(time.time() + bd.TZ).date().isoformat()
+
+
+def load_habits():
+    import json
+    return json.load(open(os.path.join(HERE, "habits.json")))["habits"]
+
+
 def iso_date(v, name):
     if v is None: return None
     try:
@@ -57,6 +80,44 @@ def summary(start: str | None = None, end: str | None = None):
         return bd.compute(con, iso_date(start, "start"), iso_date(end, "end"))
     finally:
         con.close()
+
+
+# ---- habits ----
+@app.get("/api/habits")
+def habits(start: str | None = None, end: str | None = None):
+    end = iso_date(end, "end") or today()
+    start = iso_date(start, "start") or (dt.date.fromisoformat(end) - dt.timedelta(13)).isoformat()
+    con = db()
+    try:
+        rows = con.execute("select date, habit from habit_log where done=1 and date between ? and ?",
+                           (start, end)).fetchall()
+    finally:
+        con.close()
+    log = {}
+    for d, h in rows: log.setdefault(d, []).append(h)
+    return {"habits": load_habits(), "today": today(), "range": [start, end], "log": log}
+
+
+class Tick(BaseModel):
+    done: bool
+
+
+@app.put("/api/habits/{date}/{habit}")
+def set_habit(date: str, habit: str, tick: Tick):
+    date = iso_date(date, "date")
+    if date > today():
+        raise HTTPException(400, "can't tick a future day")
+    if habit not in {h["id"] for h in load_habits()}:
+        raise HTTPException(404, f"unknown habit {habit!r} (see habits.json)")
+    con = db()
+    try:
+        con.execute("insert into habit_log values (?,?,?,?) on conflict(date, habit) do update "
+                    "set done=excluded.done, updated_at=excluded.updated_at",
+                    (date, habit, int(tick.done), time.time()))
+        con.commit()
+    finally:
+        con.close()
+    return {"date": date, "habit": habit, "done": tick.done}
 
 
 # ---- refresh: fetch new Biome files (via the launchd job), then parse ----
