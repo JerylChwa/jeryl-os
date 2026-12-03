@@ -124,9 +124,11 @@ All state lives in one SQLite file:
 | `devices` | device ID, OS build, platform | updated on every parse |
 | `files` | source files already parsed | updated on every parse |
 | `ingest_runs` | one row per parse run | append-only |
+| `habits` | habit list: name, kind (manual or auto), order, created, archived | edited from the page; never rebuilt |
+| `habit_targets` | `(habit, week_start) → per_week`: weekly target from that week on | edited from the page; never rebuilt |
 | `habit_log` | `(date, habit, done)` habit ticks | written by the API; never rebuilt |
 
-`events` (once Biome has expired the originals) and `habit_log` cannot be regenerated, which is why backups exist (see below).
+`events` (once Biome has expired the originals) and the three habit tables cannot be regenerated, which is why backups exist (see below).
 
 ### 5. Server and API: `server.py`
 
@@ -138,13 +140,19 @@ A FastAPI application served by uvicorn on `127.0.0.1:8765`. It serves the pages
 | `GET /details` | the phone details page (`web/details.html`) |
 | `GET /api/week?start=` | one Monday–Sunday week: doom scrolling, sleep, habit list and ticks (`metrics.week`) |
 | `GET /api/summary?start=&end=` | phone details for a date range (`metrics.compute`) |
+| `GET /api/habits` | all habits, archived included, with current targets |
+| `POST /api/habits` | add a habit, body `{"label": "Read", "per_week": 7}` |
+| `PATCH /api/habits/{habit}` | rename, change target, archive or restore: `{"label"?, "per_week"?, "archived"?}` |
+| `POST /api/habits/order` | set display order, body `{"ids": [...]}` |
 | `PUT /api/habits/{date}/{habit}` | tick or untick a habit, body `{"done": true}` |
 | `POST /api/refresh` | run the fetch agent, wait for it, then parse new files |
 | `GET /docs`, `GET /redoc` | interactive API documentation (Swagger UI, ReDoc) |
 
 **Computation** (`metrics.py`) works on the `sessions` table at request time. It splits sessions into hourly buckets in local time, then aggregates them per day: total time, doom scrolling (apps listed under `_doom` in `apps.json`), time between 23:00 and 04:00, app switches, categories, apps and a weekday × hour grid of doom scrolling. The first and last days of the data are partial, so they are drawn in the chart but excluded from averages.
 
-**Nights.** A night runs from 12:00 to 12:00 the next day. Sessions less than 10 minutes apart are merged into blocks. The phone-down time is the start of the longest gap of 3 hours or more that begins between 21:00 and 06:00. "Slept early" means that time is at or before `slept_early_by` in `habits.json` (default midnight). Re-computing on every request takes milliseconds at this data volume and avoids keeping a cache in sync.
+**Nights.** A night runs from 12:00 to 12:00 the next day. Sessions less than 10 minutes apart are merged into blocks. The phone-down time is the start of the longest gap of 3 hours or more that begins between 21:00 and 06:00. "Slept early" means that time is at or before `slept_early_by` in `habits.json` (default midnight).
+
+**Habits** (`habits.py`). Every habit has a weekly target from 1 to 7 times (7 means every day); a week is hit when ticks reach the target. Targets are stored with the week they start from, so changing one never rewrites past weeks. A habit added mid-week only counts the days since it was added, with its target scaled down to match. Archiving hides a habit from that week on and keeps its ticks. "Slept early" is an `auto` habit: its days come from the phone data and it cannot be ticked. Re-computing on every request takes milliseconds at this data volume and avoids keeping a cache in sync.
 
 **Security.** The server is local-only, but other websites open in the same browser can still try to reach it. Two checks guard against that:
 
@@ -188,8 +196,9 @@ The common alternative, a separately built single-page app served by a dev serve
 **Week board** (`/`), one column per day, Monday to Sunday:
 - doom scrolling per day, and after 11pm that night, shaded amber by amount
 - slept early, filled in automatically from the phone-down time
-- manual ticks for the habits in `habits.json` (future days can't be ticked)
-- weekly totals, and ‹ › to move between weeks
+- one row per habit with its weekly target; click to tick (future days can't be ticked)
+- progress against each target, weekly doom totals, and ‹ › to move between weeks
+- **Edit habits** (or `/#edit`): add, rename, retarget, reorder, archive and restore habits
 
 **Phone details** (`/details`):
 - last night on a 24-hour dial, with the phone-down and pick-up times
@@ -262,7 +271,8 @@ Then grant Full Disk Access to `bin/jeryl-os-fetch`: System Settings → Privacy
 |---|---|
 | Open jeryl-os | http://127.0.0.1:8765 (bookmark it) |
 | Pull in new data | **Refresh data** button, or `./dashboard.sh` (refresh, then open) |
-| Change habits or the sleep cutoff | edit `habits.json`, then reload the page |
+| Add or change habits | **Edit habits** on the week board |
+| Change the slept-early cutoff | edit `slept_early_by` in `habits.json`, then reload |
 | Change which apps count as doom scrolling | edit `_doom` in `apps.json`, then reload |
 | Restart after Python changes | `launchctl kickstart -k gui/$(id -u)/local.jeryl-os.server` |
 | Logs | `logs/fetch.log`, `logs/server.log` |
@@ -282,13 +292,14 @@ Then grant Full Disk Access to `bin/jeryl-os-fetch`: System Settings → Privacy
 ```
 server.py                 FastAPI app: page, API, refresh, backup thread
 metrics.py                week(), night(), compute(): figures for the pages
+habits.py                 habit storage, weekly targets and progress
 parse_biome.py            SEGB/protobuf parser → events, sessions
 backup.py                 daily gzip snapshots of screentime.db
 web/index.html            week board (main page)
 web/details.html          phone details page
 static/                   shared CSS and self-hosted fonts
 dashboard.sh              refresh data, then open the page
-habits.json               habit list and slept-early cutoff
+habits.json               slept-early cutoff
 apps.example.json         template for apps.json (bundle ID → name, category)
 requirements.txt          Python dependencies (FastAPI, uvicorn)
 launchd/
