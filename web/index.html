@@ -57,6 +57,28 @@ tr.sub .doom{height:30px;font-weight:400;font-size:var(--s-sm)}
 .foot a{color:var(--moonlight);font-size:var(--s-body);text-underline-offset:4px}
 .foot a:hover{color:var(--sodium)}
 .err{color:var(--sodium)}
+.foot .links{display:flex;gap:24px;align-items:baseline}
+.linkbtn{background:none;border:0;padding:0;font:inherit;font-size:var(--s-body);color:var(--moonlight);text-decoration:underline;text-underline-offset:4px;cursor:pointer}
+.linkbtn:hover{color:var(--sodium)}
+
+/* edit habits panel */
+dialog.edit{background:var(--twilight);color:var(--moonlight);border:1px solid var(--dusk);border-radius:14px;padding:28px 32px;width:min(620px,92vw);box-shadow:0 24px 80px rgba(0,0,0,.45)}
+dialog.edit::backdrop{background:rgba(10,12,28,.6)}
+dialog.edit h2{font-size:var(--s-h2);margin:0 0 4px}
+dialog.edit .sub{margin:0 0 20px}
+dialog.edit h3{font-size:var(--s-body);font-weight:600;color:var(--haze);margin:24px 0 8px}
+.hrow{display:grid;grid-template-columns:auto 1fr 150px auto;gap:10px;align-items:center;padding:8px 0;border-top:1px solid var(--dusk)}
+.hrow .move{display:flex;flex-direction:column}
+.hrow .move button{background:none;border:0;color:var(--haze);cursor:pointer;font-size:12px;line-height:1;padding:2px 4px}
+.hrow .move button:hover:not(:disabled){color:var(--moonlight)}
+.hrow .move button:disabled{opacity:.25;cursor:default}
+.hrow input,.hrow select,.add input,.add select{background:var(--dusk);color:var(--moonlight);border:1px solid transparent;border-radius:8px;padding:8px 10px;font:inherit;font-size:var(--s-body);width:100%;box-sizing:border-box}
+.hrow input:focus,.hrow select:focus,.add input:focus,.add select:focus{outline:none;border-color:var(--haze)}
+.hrow .auto{color:var(--haze);font-size:var(--s-sm)}
+.add{display:grid;grid-template-columns:1fr 150px auto;gap:10px;margin-top:8px}
+.arch{display:flex;justify-content:space-between;align-items:center;padding:6px 0;color:var(--haze)}
+.edit .actions{display:flex;justify-content:space-between;align-items:center;margin-top:24px;gap:16px}
+.edit .msg{color:var(--sodium);font-size:var(--s-sm)}
 </style></head><body><div class="wrap">
 <header><div class="brand">jeryl-os</div><div class="hdr-r"><div class="sub" id="gen"></div><button id="refresh" class="btn">Refresh data</button></div></header>
 
@@ -70,9 +92,19 @@ tr.sub .doom{height:30px;font-weight:400;font-size:var(--s-sm)}
 
 <div class="foot">
   <span>Click a circle to tick a habit. Slept early means the phone went down by <span id="cutoff">midnight</span>; it fills in by itself.</span>
-  <a href="/details">Open phone details</a>
+  <span class="links"><button class="linkbtn" id="edit">Edit habits</button><a href="/details">Open phone details</a></span>
 </div>
 </div>
+
+<dialog class="edit" id="editor" aria-labelledby="edit-title">
+  <h2 id="edit-title">Habits</h2>
+  <p class="sub">Changes save as you make them. A new target counts from this week; earlier weeks keep theirs.</p>
+  <div id="hlist"></div>
+  <h3>Add a habit</h3>
+  <form class="add" id="addform"><input id="newlabel" autofocus placeholder="e.g. Stretch" maxlength="40" required aria-label="New habit name"><select id="newfreq" aria-label="How often"></select><button class="btn" type="submit">Add habit</button></form>
+  <div id="archived"></div>
+  <div class="actions"><span class="msg" id="emsg" role="status"></span><button class="btn" id="done">Done</button></div>
+</dialog>
 <script>
 const $=id=>document.getElementById(id);
 const fmt=m=>m==null?"":m>=60?`${Math.floor(m/60)}h ${String(m%60).padStart(2,"0")}m`:`${m}m`;
@@ -152,5 +184,34 @@ $("thisweek").onclick=()=>goWeek(null);
 $("refresh").onclick=async()=>{const b=$("refresh");b.disabled=true;b.textContent="Refreshing…";
  try{await fetch("/api/refresh",{method:"POST"});await load()}catch(e){alert("Refresh failed: "+e)}finally{b.disabled=false;b.textContent="Refresh data"}};
 
-load().catch(e=>{$("board").outerHTML=`<p class="err">Couldn't load this week: ${e.message}. Is the server running? See logs/server.log.</p>`});
+// ---- edit habits ----
+const FREQ=[7,6,5,4,3,2,1].map(n=>`<option value="${n}">${n===7?"every day":n+"× a week"}</option>`).join("");
+$("newfreq").innerHTML=FREQ;$("newfreq").value="7";
+async function api(method,path,body){
+ const r=await fetch(path,{method,headers:{"Content-Type":"application/json"},body:body&&JSON.stringify(body)});
+ if(!r.ok){const d=(await r.json()).detail;throw new Error(typeof d==="string"?d:d.map(x=>x.msg).join("; "))}
+ return r.json()}
+async function saving(fn){$("emsg").textContent="";try{await fn();await drawEditor();await load()}catch(e){$("emsg").textContent="Not saved: "+e.message}}
+async function drawEditor(){
+ const all=await api("GET","/api/habits"),live=all.filter(h=>!h.archived),gone=all.filter(h=>h.archived);
+ $("hlist").innerHTML=live.map((h,i)=>`<div class="hrow" data-id="${h.id}">
+   <span class="move"><button data-mv="-1" ${i===0?"disabled":""} aria-label="Move ${esc(h.label)} up">▲</button><button data-mv="1" ${i===live.length-1?"disabled":""} aria-label="Move ${esc(h.label)} down">▼</button></span>
+   <span><input class="lab" value="${esc(h.label)}" maxlength="40" aria-label="Name">${h.kind==="auto"?`<span class="auto">Filled in from your phone</span>`:""}</span>
+   <select class="freq" aria-label="How often">${FREQ}</select>
+   <button class="btn sm" data-archive>Archive</button></div>`).join("");
+ live.forEach(h=>{const row=$("hlist").querySelector(`[data-id="${h.id}"]`);row.querySelector(".freq").value=String(h.per_week);
+  row.querySelector(".lab").onchange=e=>{const v=e.target.value.trim();if(v&&v!==h.label)saving(()=>api("PATCH",`/api/habits/${h.id}`,{label:v}))};
+  row.querySelector(".freq").onchange=e=>saving(()=>api("PATCH",`/api/habits/${h.id}`,{per_week:+e.target.value}));
+  row.querySelector("[data-archive]").onclick=()=>saving(()=>api("PATCH",`/api/habits/${h.id}`,{archived:true}));
+  row.querySelectorAll("[data-mv]").forEach(b=>b.onclick=()=>{const ids=live.map(x=>x.id),i=ids.indexOf(h.id),j=i+ +b.dataset.mv;
+   [ids[i],ids[j]]=[ids[j],ids[i]];saving(()=>api("POST","/api/habits/order",{ids:[...ids,...gone.map(x=>x.id)]}))})});
+ $("archived").innerHTML=gone.length?`<h3>Archived</h3>`+gone.map(h=>`<div class="arch"><span>${esc(h.label)}</span><button class="btn sm" data-restore="${h.id}">Restore</button></div>`).join(""):"";
+ $("archived").querySelectorAll("[data-restore]").forEach(b=>b.onclick=()=>saving(()=>api("PATCH",`/api/habits/${b.dataset.restore}`,{archived:false})));
+}
+$("edit").onclick=async()=>{$("emsg").textContent="";await drawEditor();$("editor").showModal()};
+$("done").onclick=()=>$("editor").close();
+$("addform").onsubmit=e=>{e.preventDefault();const label=$("newlabel").value.trim();if(!label)return;
+ saving(async()=>{await api("POST","/api/habits",{label,per_week:+$("newfreq").value});$("newlabel").value=""})};
+
+load().then(()=>{if(location.hash==="#edit")$("edit").click()}).catch(e=>{$("board").outerHTML=`<p class="err">Couldn't load this week: ${e.message}. Is the server running? See logs/server.log.</p>`});
 </script></body></html>
