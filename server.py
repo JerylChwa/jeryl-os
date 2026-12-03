@@ -12,6 +12,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 import backup
+import github
 import habits
 import metrics as bd
 
@@ -108,6 +109,7 @@ def week(start: str | None = None):
     try:
         out = bd.week(con, monday)
         out["habits"] = habits.for_week(con, monday, out["days"])
+        out["sources"] = {"github": github.status(con)}
     finally:
         con.close()
     return out
@@ -215,6 +217,24 @@ def set_habit(date: str, habit: str, tick: Tick):
     return {"date": date, "habit": habit, "done": tick.done}
 
 
+# ---- sources: evidence for auto habits (GitHub pushes for Coding) ----
+def check_github(force=False):
+    con = db()
+    try:
+        if not force and not github.due(con, today()):
+            return {"skipped": True}
+        return github.check(con, bd.TZ)
+    finally:
+        con.close()
+
+
+@app.post("/api/sources/check")
+def check_sources(force: bool = False):
+    """Ask GitHub for new pushes. Skipped when today already has one or the last
+    try was under 10 minutes ago, unless force=true. The page calls this on open."""
+    return {"github": check_github(force)}
+
+
 # ---- refresh: fetch new Biome files (via the launchd job), then parse ----
 _refresh_lock = threading.Lock()
 
@@ -253,14 +273,29 @@ def refresh():
         parse = subprocess.run([sys.executable, os.path.join(HERE, "parse_biome.py")],
                                capture_output=True, text=True, cwd=HERE)
         return {"fetch": fetch, "parse": {"ok": parse.returncode == 0,
-                                          "message": (parse.stdout or parse.stderr).strip()[-500:]}}
+                                          "message": (parse.stdout or parse.stderr).strip()[-500:]},
+                "github": check_github(force=True)}
     finally:
         _refresh_lock.release()
 
 
-# ---- backups: once a day, checked at startup and hourly ----
-def _backup_loop():
+# ---- once a day, checked at startup and hourly: backups, and GitHub after noon ----
+# (so days you never open the page still get their pushes recorded)
+def _daily_loop():
     while True:
+        now = dt.datetime.utcfromtimestamp(time.time() + bd.TZ)
+        try:
+            if now.hour >= 12:
+                con = db()
+                try:
+                    tried = github._state(con)[0]
+                finally:
+                    con.close()
+                if not tried or dt.datetime.utcfromtimestamp(tried + bd.TZ).date() < now.date():
+                    r = check_github()
+                    if r.get("error"): print(f"{now:%Y-%m-%d %H:%M} {r['error']}", flush=True)
+        except Exception as e:  # same: a GitHub problem must not stop backups
+            print(f"{now:%Y-%m-%d %H:%M} GitHub check FAILED: {e}", flush=True)
         try:
             path = backup.backup_if_due()
             if path: print(f"{dt.datetime.now():%Y-%m-%d %H:%M} backup written: {path}", flush=True)
@@ -271,5 +306,5 @@ def _backup_loop():
 
 if __name__ == "__main__":
     import uvicorn
-    threading.Thread(target=_backup_loop, daemon=True).start()
+    threading.Thread(target=_daily_loop, daemon=True).start()
     uvicorn.run(app, host="127.0.0.1", port=PORT, log_level="warning")
