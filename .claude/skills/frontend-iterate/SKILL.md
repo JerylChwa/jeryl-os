@@ -10,7 +10,10 @@ build → screenshot → look → change → screenshot again → compare.
 
 ## Tools
 
-- Rebuild without fetching or opening a browser: `./dashboard.sh --no-fetch --no-open`
+- The live dashboard is served by `server.py` at http://127.0.0.1:8765 (always running via
+  launchd); screenshot that URL. It reads the template on every request, so template edits
+  show up on reload with no rebuild. Restart the server after changing Python code.
+- Static fallback: `./dashboard.sh --no-fetch --no-open` bakes `dashboard.html`
 - Screenshot: `.claude/skills/frontend-iterate/screenshot.sh [page] [desktop|mobile|both] [label]`
   - defaults: `dashboard.html`, `desktop`, label `current`
   - writes `.screenshots/<label>-desktop.png` (1400×2000) and
@@ -46,5 +49,5 @@ external service. See `CLAUDE.md`.
 - Headless Chrome won't make a window narrower than 500px. The script works around this
   with a 390px iframe; don't "simplify" it back to `--window-size=390,...`.
 - `dashboard.html` is a static snapshot: rebuild it after changing the template or
-  `build_dashboard.py`, or the screenshot shows the old version.
+  `build_dashboard.py`, or the screenshot shows the old version. Prefer the live URL.
 - Requires Google Chrome in /Applications.
