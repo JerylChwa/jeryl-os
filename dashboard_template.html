@@ -46,6 +46,25 @@ header{display:flex;justify-content:space-between;align-items:baseline;gap:24px;
 .c3{grid-column:span 3}.c4{grid-column:span 4}.c5{grid-column:span 5}.c6{grid-column:span 6}.c7{grid-column:span 7}.c8{grid-column:span 8}.c12{grid-column:span 12}
 @media(max-width:900px){[class*=" c"],[class^="c"]{grid-column:span 12}}
 
+/* last night: the one bold element on the page */
+.night{display:grid;grid-template-columns:minmax(360px,5fr) 7fr;gap:56px;align-items:center;padding:8px 0 56px}
+.dial svg{width:100%;height:auto;display:block}
+.dial .ring{fill:none;stroke:var(--dusk)}
+.dial .lateband{fill:none;stroke:var(--sodium);stroke-opacity:.14}
+.dial .tick{stroke:var(--haze);stroke-opacity:.5}
+.dial .hour{fill:var(--haze);font:13px var(--text)}
+.dial .sleep{fill:none;stroke:var(--dawn);stroke-width:2;stroke-dasharray:2 5;stroke-linecap:round}
+.dial .nodata{fill:none;stroke:var(--haze);stroke-opacity:.35;stroke-dasharray:1 6;stroke-linecap:round}
+.dial .marker{stroke:var(--moonlight);stroke-width:2}
+.dial .mlabel{fill:var(--moonlight);font:600 14px var(--display)}
+.dial .cval{fill:var(--moonlight);font:600 44px var(--display);font-stretch:85%;letter-spacing:-.02em}
+.dial .clab{fill:var(--haze);font:14px var(--text)}
+.headline{font-size:var(--s-hero);line-height:1.05;font-stretch:80%;font-weight:700;letter-spacing:-.025em;margin:6px 0 20px}
+#nightfacts p{margin:0 0 6px;max-width:52ch}
+.today{margin-top:36px}
+.today h2{margin-bottom:6px}
+@media(max-width:900px){.night{grid-template-columns:1fr}}
+
 /* range section */
 .range-head{grid-column:span 12;display:flex;align-items:baseline;justify-content:space-between;gap:24px;flex-wrap:wrap;padding:48px 0 8px}
 .range-head h2{font-size:var(--s-h2);margin:0}
@@ -86,6 +105,18 @@ svg text{fill:var(--haze);font:11px var(--text)}
 .insight p{margin:0 0 10px;max-width:60ch}
 </style></head><body><div class="wrap">
 <header><div class="brand">jeryl-os</div><div class="hdr-r"><div class="sub" id="gen"></div><button id="refresh" class="btn" hidden>Refresh data</button></div></header>
+<section class="night" id="night">
+  <div class="dial" id="dial" role="img" aria-label="Phone use over last night, as a 24-hour clock"></div>
+  <div class="night-text">
+    <p class="sub" id="nightdate"></p>
+    <h1 class="headline" id="putdown"></h1>
+    <div id="nightfacts"></div>
+    <div class="today">
+      <h2>Habits <span class="hnav"><button class="btn sm" id="hprev" aria-label="Previous day">‹</button><span id="hdate"></span><button class="btn sm" id="hnext" aria-label="Next day">›</button></span></h2>
+      <div id="habits"><p class="sub">Habit tracking needs the local server (http://127.0.0.1:8765).</p></div>
+    </div>
+  </div>
+</section>
 <div class="grid"><div class="range-head"><h2 id="range">Days</h2><div class="toolbar" id="toolbar" hidden><div class="seg" id="presets"><button data-d="7">7 days</button><button data-d="28">28 days</button><button data-d="90">90 days</button><button data-d="all">All</button></div>
   <input type="date" id="rs"><span class="sub">→</span><input type="date" id="re"></div></div>
   <div class="card kpi c3"><div class="l">Avg screen time / day</div><div><span class="v" id="k1"></span><span class="delta" id="k1d"></span></div></div>
@@ -101,9 +132,7 @@ svg text{fill:var(--haze);font:11px var(--text)}
   <div class="card c7"><h2>When you use your phone, average minutes per hour</h2><div id="heat"></div></div>
 
   <div class="card c6"><h2>Goals</h2><div id="goals"></div></div>
-  <div class="card c6" id="habits-card"><h2>Habits <span class="hnav"><button class="btn sm" id="hprev">‹</button><span id="hdate"></span><button class="btn sm" id="hnext">›</button></span></h2>
-    <div id="habits"><p class="sub">Habit tracking needs the local server (http://127.0.0.1:8765).</p></div></div>
-  <div class="card c12"><h2>Month over month</h2><div id="monthly"></div>
+  <div class="card c6"><h2>Month over month</h2><div id="monthly"></div>
     <p class="sub">Your phone only keeps ~4 weeks of history, but jeryl-os saves a copy every day, so this table keeps growing month by month.</p></div>
 </div></div>
 <script>
@@ -118,6 +147,7 @@ function render(D){
  const longDate=iso=>new Date(iso+"T00:00:00Z").toLocaleDateString("en-GB",{day:"numeric",month:"short",timeZone:"UTC"});
  $("range").textContent=`${longDate(D.range[0])} to ${longDate(D.range[1])}, ${D.days} full days`;
  $("gen").textContent=`Data up to ${longDate(D.data_through.slice(0,10))}, ${D.data_through.slice(11)}`;
+ drawNight(D.night);
  $("k1").textContent=fmt(D.avg);delta($("k1d"),D.avg,D.avg_prev,D.days);
  $("k2").textContent=fmt(D.late);delta($("k2d"),D.late,D.late_prev,D.days);
  $("k3").textContent=D.pickups??"–";delta($("k3d"),D.pickups,D.pickups_prev,D.days);
@@ -187,6 +217,43 @@ function syncToolbar(D){const rs=$("rs"),re=$("re");
   b.classList.toggle("on",D.range[1]===D.last_full&&(d==="all"?D.range[0]<=D.available[0]:D.range[0]===s&&s>D.available[0]))})}
 document.querySelectorAll("#presets button").forEach(b=>b.onclick=()=>{if(!LAST)return;const d=b.dataset.d;
  setRange(d==="all"?LAST.available[0]:addDays(LAST.last_full,1-+d),LAST.last_full)});
+// last night: 24h dial, midnight at the top, clockwise. Minutes are offsets from 12:00.
+function drawNight(N){
+ if(!N){$("night").hidden=true;return}
+ const C=210,R=172,W=30,TAU=Math.PI*2;
+ const ang=m=>((m+720)%1440)/1440*TAU-Math.PI/2;              // offset-from-noon → clock angle
+ const pt=(m,r)=>[C+r*Math.cos(ang(m)),C+r*Math.sin(ang(m))];
+ const arc=(a,b,r)=>{if(b-a>=1439.9)b=a+1439.9;const[x1,y1]=pt(a,r),[x2,y2]=pt(b,r);return`M${x1.toFixed(1)} ${y1.toFixed(1)}A${r} ${r} 0 ${b-a>720?1:0} 1 ${x2.toFixed(1)} ${y2.toFixed(1)}`};
+ const LATE=[660,960];                                         // 23:00–04:00
+ let s=`<svg viewBox="-44 -30 508 480">`;
+ s+=`<circle class="ring" cx="${C}" cy="${C}" r="${R}" stroke-width="${W}"/>`;
+ s+=`<path class="lateband" d="${arc(LATE[0],LATE[1],R)}" stroke-width="${W}"/>`;
+ for(let h=0;h<24;h++){const m=(h*60+720)%1440,major=h%6===0,[x1,y1]=pt(m,R+W/2+4),[x2,y2]=pt(m,R+W/2+(major?14:8));
+  s+=`<line class="tick" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/>`}
+ [["midnight",720],["6am",1080],["noon",0],["6pm",360]].forEach(([t,m])=>{const[x,y]=pt(m,R+W/2+30);
+  s+=`<text class="hour" x="${x}" y="${y+4}" text-anchor="middle">${t}</text>`});
+ // use, split at the 23:00 and 04:00 boundaries so colour follows the clock
+ N.sessions.forEach(x=>{const cuts=[x.s,...LATE.filter(c=>c>x.s&&c<x.e),x.e];
+  for(let i=0;i<cuts.length-1;i++){const a=cuts[i],b=cuts[i+1];if(b-a<.2)continue;const late=a>=LATE[0]&&a<LATE[1];
+   s+=`<path d="${arc(a,Math.max(b,a+.6),R)}" fill="none" stroke="${late?"var(--sodium)":"var(--daylight)"}" stroke-width="${W}"><title>${x.app}</title></path>`}});
+ if(!N.complete)s+=`<path class="nodata" d="${arc(N.data_end,1440,R-W/2-12)}"/>`;
+ if(N.put_down){const end=N.picked_up?N.picked_up.m:N.data_end;
+  s+=`<path class="sleep" d="${arc(N.put_down.m,end,R-W/2-12)}"/>`;
+  const[x1,y1]=pt(N.put_down.m,R-W/2-2),[x2,y2]=pt(N.put_down.m,R+W/2+2),[lx,ly]=pt(N.put_down.m,R-W/2-30);
+  s+=`<line class="marker" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/><text class="mlabel" x="${lx}" y="${ly+5}" text-anchor="middle">${N.put_down.t}</text>`}
+ s+=`<text class="cval" x="${C}" y="${C+8}" text-anchor="middle">${fmt(N.late_min)}</text><text class="clab" x="${C}" y="${C+34}" text-anchor="middle">after 11pm</text></svg>`;
+ $("dial").innerHTML=s;
+ const d=new Date(N.date+"T00:00:00Z");
+ $("nightdate").textContent=d.toLocaleDateString("en-GB",{weekday:"long",timeZone:"UTC"})+" night, "+d.toLocaleDateString("en-GB",{day:"numeric",month:"long",timeZone:"UTC"});
+ $("putdown").textContent=N.put_down?`Phone down at ${N.put_down.t}.`:"No real break overnight.";
+ const f=[];
+ f.push(N.late_goal!=null?`${fmt(N.late_min)} on the phone after 11pm, against a goal of ${fmt(N.late_goal)}.`:`${fmt(N.late_min)} on the phone after 11pm.`);
+ if(N.longest&&N.longest.min>=15)f.push(`Longest stretch: ${N.longest.s} to ${N.longest.e}, mostly ${N.longest.app}.`);
+ if(N.picked_up)f.push(`Picked up again at ${N.picked_up.t}.`);
+ if(!N.complete)f.push(`<span class="sub">Data for this night stops at ${fmtClock(N.data_end)}.</span>`);
+ $("nightfacts").innerHTML=f.map(t=>`<p>${t}</p>`).join("")}
+const fmtClock=m=>{const t=(720+Math.round(m))%1440;return`${Math.floor(t/60)}:${String(t%60).padStart(2,"0")}`};
+
 // habits: tick the selected day; dots show the 14 days up to it
 let HDAY=null;
 async function loadHabits(){const r=await fetch(`/api/habits${HDAY?"?end="+HDAY:""}`);const H=await r.json();HDAY=HDAY||H.today;

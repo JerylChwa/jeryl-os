@@ -73,6 +73,69 @@ def day_stats(con, apps):
     return s
 
 
+def last_night(con, apps, data_through, goals):
+    """The most recent complete night, as a 24h window from 12:00 to 12:00.
+
+    "Last night" is the evening before the latest morning in the data: if data
+    runs past 08:00 today, it's yesterday evening, otherwise the evening before.
+    Minutes are offsets from the window start (12:00), for drawing on a 24h dial.
+    """
+    local = dt.datetime.utcfromtimestamp(data_through + TZ)
+    day = local.date() - dt.timedelta(days=1 if local.hour >= 8 else 2)
+    w0 = (dt.datetime.combine(day, dt.time(12)) - dt.datetime(1970, 1, 1)).total_seconds() - TZ
+    w1 = w0 + 86400
+    dev = pick_device(con)
+    rows = con.execute("select bundle,start,end from sessions where device=? and end>? and start<? order by start",
+                       (dev, w0, w1)).fetchall()
+    m = lambda t: (t - w0) / 60  # minutes since 12:00
+    sess = []
+    for b, st, en in rows:
+        if b in IGNORE: continue
+        name, cat = name_cat(apps, b)
+        sess.append({"s": round(m(max(st, w0)), 1), "e": round(m(min(en, w1)), 1), "app": name, "cat": cat})
+
+    LATE = (11 * 60, 16 * 60)          # 23:00-04:00
+    NIGHT = (9 * 60, 20 * 60)          # 21:00-08:00: where "put down" is looked for
+    late_min = sum(max(0, min(x["e"], LATE[1]) - max(x["s"], LATE[0])) for x in sess)
+
+    # merge sessions separated by <= 5 min into blocks of continuous use
+    blocks = []
+    for x in sess:
+        if blocks and x["s"] - blocks[-1]["e"] <= 5:
+            blk = blocks[-1]; blk["e"] = max(blk["e"], x["e"])
+        else:
+            blk = {"s": x["s"], "e": x["e"], "apps": defaultdict(float)}; blocks.append(blk)
+        blk["apps"][x["app"]] += x["e"] - x["s"]
+
+    def clock(mins):
+        t = (12 * 60 + int(round(mins))) % 1440
+        return f"{t // 60}:{t % 60:02d}"
+
+    # put down = end of the first block (ending in the night window) followed by a gap of 3h+
+    end_m = m(min(data_through, w1))
+    put_down = picked_up = None
+    for i, blk in enumerate(blocks):
+        if not (NIGHT[0] <= blk["e"] <= NIGHT[1]): continue
+        nxt = blocks[i + 1]["s"] if i + 1 < len(blocks) else None
+        if (nxt if nxt is not None else end_m) - blk["e"] >= 180:
+            put_down, picked_up = blk["e"], nxt
+            break
+
+    night_blocks = [b for b in blocks if b["e"] > NIGHT[0] and b["s"] < NIGHT[1]]
+    longest = max(night_blocks, key=lambda b: b["e"] - b["s"], default=None)
+    late_goal = next((g["max"] for g in goals if g["metric"] == "late_min"), None)
+    return {
+        "date": day.isoformat(), "complete": data_through >= w1, "data_end": round(end_m, 1),
+        "sessions": sess, "late_min": round(late_min), "late_goal": late_goal,
+        "total_min": round(sum(x["e"] - x["s"] for x in sess)),
+        "put_down": None if put_down is None else {"m": put_down, "t": clock(put_down)},
+        "picked_up": None if picked_up is None else {"m": picked_up, "t": clock(picked_up)},
+        "longest": None if longest is None else {
+            "s": clock(longest["s"]), "e": clock(longest["e"]), "min": round(longest["e"] - longest["s"]),
+            "app": max(longest["apps"].items(), key=lambda kv: kv[1])[0]},
+    }
+
+
 def compute(con, start=None, end=None):
     """Everything the dashboard shows for [start, end] (ISO dates, inclusive).
 
@@ -158,6 +221,7 @@ def compute(con, start=None, end=None):
         "late": avg("late", sel), "late_prev": avg("late", prev),
         "pickups": avg("pickups", sel, 1), "pickups_prev": avg("pickups", prev, 1),
         "apps": top_apps(sel), "heatmap": heatmap, "monthly": monthly, "goals": goal_out,
+        "night": last_night(con, apps, s["data_through"], goals),
     }
 
 
