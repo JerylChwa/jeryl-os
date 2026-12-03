@@ -8,6 +8,7 @@ import datetime as dt, os, sqlite3, subprocess, sys, threading, time
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 import backup
@@ -34,6 +35,10 @@ async def same_origin_writes(request: Request, call_next):
         if origin and origin not in {f"http://{h}:{PORT}" for h in LOCAL_HOSTS}:
             return JSONResponse({"detail": "cross-origin request refused"}, status_code=403)
     return await call_next(request)
+
+
+# Fonts and other static assets used by the page.
+app.mount("/static", StaticFiles(directory=os.path.join(HERE, "static")), name="static")
 
 
 def db():

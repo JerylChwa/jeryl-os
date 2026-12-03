@@ -2,42 +2,92 @@
 <html lang="en"><head><meta charset="utf-8"><title>Daily Dashboard</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
-:root{--bg:#0f1115;--card:#171a21;--line:#262a33;--text:#e7e9ee;--mute:#8b92a3;--good:#4fbf8a;--bad:#e0675f;--warn:#e3b04b;--accent:#7aa2ff}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 -apple-system,BlinkMacSystemFont,"SF Pro Text",Inter,sans-serif}
-.wrap{max-width:1180px;margin:0 auto;padding:28px 24px 60px}
-header{display:flex;justify-content:space-between;align-items:flex-end;margin-bottom:22px}
-h1{font-size:24px;margin:0;letter-spacing:-.02em}h2{font-size:13px;text-transform:uppercase;letter-spacing:.08em;color:var(--mute);margin:0 0 14px;font-weight:600}
-.sub{color:var(--mute);font-size:13px}
-.grid{display:grid;grid-template-columns:repeat(12,1fr);gap:16px}
-.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px}
+/* ---- fonts (self-hosted, OFL; see static/fonts) ---- */
+@font-face{font-family:"Bricolage Grotesque";src:url(static/fonts/bricolage-grotesque.woff2) format("woff2");font-weight:300 800;font-stretch:75% 100%;font-display:swap}
+@font-face{font-family:"Atkinson Hyperlegible";src:url(static/fonts/atkinson-regular.woff2) format("woff2");font-weight:400;font-display:swap}
+@font-face{font-family:"Atkinson Hyperlegible";src:url(static/fonts/atkinson-bold.woff2) format("woff2");font-weight:700;font-display:swap}
+@font-face{font-family:"Atkinson Hyperlegible";src:url(static/fonts/atkinson-italic.woff2) format("woff2");font-style:italic;font-display:swap}
+
+/* ---- tokens: "After Hours". Colour encodes time of day: sodium = after 11pm, daylight = daytime ---- */
+:root{
+ --twilight:#1C2140;  /* page */
+ --dusk:#2A3058;      /* raised surfaces, rules, empty tracks */
+ --moonlight:#E6E8F2; /* text */
+ --haze:#8A90B0;      /* secondary text */
+ --sodium:#F2A541;    /* after-11pm use */
+ --daylight:#9DB8D9;  /* daytime use */
+ --dawn:#7FC8A9;      /* goal met / done */
+ --miss:#3A3560;      /* goal missed: quiet, not alarming */
+ --display:"Bricolage Grotesque",system-ui,sans-serif;
+ --text:"Atkinson Hyperlegible",system-ui,sans-serif;
+ /* type scale (Bringhurst): 13 · 16 · 21 · 28 · 36 · 60 */
+ --s-sm:13px;--s-body:16px;--s-h3:21px;--s-h2:28px;--s-h1:36px;--s-hero:60px;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--twilight);color:var(--moonlight);font:var(--s-body)/1.5 var(--text);font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased}
+.wrap{max-width:1180px;margin:0 auto;padding:32px 32px 96px}
+:focus-visible{outline:2px solid var(--sodium);outline-offset:2px;border-radius:4px}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+
+/* headings: sentence case, set in the display face; no caps, no tracking */
+h1,h2,h3{font-family:var(--display);font-weight:600;margin:0;letter-spacing:-.01em}
+h1{font-size:var(--s-h1);font-stretch:85%}
+h2{font-size:var(--s-h3);margin:0 0 16px}
+.sub{color:var(--haze);font-size:var(--s-sm)}
+
+/* page header */
+header{display:flex;justify-content:space-between;align-items:baseline;gap:24px;margin-bottom:40px}
+.brand{font-family:var(--display);font-weight:700;font-size:var(--s-h3);font-stretch:80%}
+.hdr-r{display:flex;align-items:center;gap:16px}
+
+/* layout: open sections separated by space and one rule, not boxed cards */
+.grid{display:grid;grid-template-columns:repeat(12,1fr);column-gap:48px;row-gap:0}
+.card{padding:32px 0;border-top:1px solid var(--dusk)}
 .c3{grid-column:span 3}.c4{grid-column:span 4}.c5{grid-column:span 5}.c6{grid-column:span 6}.c7{grid-column:span 7}.c8{grid-column:span 8}.c12{grid-column:span 12}
 @media(max-width:900px){[class*=" c"],[class^="c"]{grid-column:span 12}}
-.kpi .v{font-size:30px;font-weight:650;letter-spacing:-.02em}.kpi .l{color:var(--mute);font-size:12px}
-.delta{font-size:12px;font-weight:600;margin-left:6px}.up{color:var(--bad)}.down{color:var(--good)}
-.bar-row{display:grid;grid-template-columns:120px 1fr 56px;align-items:center;gap:10px;margin:7px 0}
-.bar-row .track{height:10px;background:#1f232c;border-radius:6px;overflow:hidden}.bar-row .fill{height:100%;border-radius:6px}
-.bar-row .n{color:var(--mute);text-align:right;font-variant-numeric:tabular-nums}
-.tabs{float:right;display:flex;gap:4px;margin-top:-4px}.tabs button{background:#1f232c;color:var(--mute);border:0;border-radius:8px;padding:4px 10px;font-size:12px;cursor:pointer}.tabs button.on{background:var(--accent);color:#0b0d12}
-.legend{display:flex;flex-wrap:wrap;gap:12px;margin-top:10px;font-size:12px;color:var(--mute)}.legend i{display:inline-block;width:9px;height:9px;border-radius:3px;margin-right:5px}
-.goal{display:grid;grid-template-columns:1fr auto;gap:4px 12px;padding:12px 0;border-top:1px solid var(--line)}.goal:first-of-type{border-top:0;padding-top:0}
-.goal .t{font-weight:600}.goal .s{color:var(--mute);font-size:12px;text-align:right}
-.dots{grid-column:span 2;display:flex;gap:3px}.dots span{flex:1;height:14px;border-radius:3px}
-table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line)}th{color:var(--mute);font-weight:500;font-size:12px}
-.habit{display:grid;grid-template-columns:22px 1fr auto;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--line);cursor:pointer;user-select:none}
-.habit .box{width:18px;height:18px;border:1.5px solid #3a3f4b;border-radius:5px;display:grid;place-items:center;font-size:12px;color:#0b0d12}.habit.done .box{background:var(--good);border-color:var(--good)}
-.habit .hd{display:flex;gap:3px}.habit .hd span{width:9px;height:9px;border-radius:2px;background:#262a33}.habit .hd span.on{background:var(--good)}
-.hnav{float:right;display:flex;align-items:center;gap:6px;text-transform:none;letter-spacing:0;color:var(--text);font-weight:500;margin-top:-4px}.btn.sm{padding:2px 8px}
-.tag{font-size:11px;background:#232836;color:var(--accent);padding:2px 7px;border-radius:6px;margin-left:8px;vertical-align:middle}
-svg text{fill:var(--mute);font-size:10px}
-.hdr-r{display:flex;align-items:center;gap:12px}.btn{background:#1f232c;color:var(--text);border:1px solid var(--line);border-radius:8px;padding:6px 12px;font:inherit;font-size:12px;cursor:pointer}.btn:hover{border-color:var(--accent)}.btn:disabled{opacity:.5;cursor:wait}
-.toolbar{display:flex;align-items:center;gap:10px;margin:-6px 0 18px}.seg{display:flex;background:#1f232c;border-radius:9px;padding:3px}.seg button{background:none;border:0;color:var(--mute);font:inherit;font-size:12px;padding:5px 11px;border-radius:7px;cursor:pointer}.seg button.on{background:var(--accent);color:#0b0d12}
-.toolbar input[type=date]{background:#1f232c;color:var(--text);border:1px solid var(--line);border-radius:8px;padding:5px 8px;font:inherit;font-size:12px;color-scheme:dark}
-.insight{background:linear-gradient(135deg,#1b2233,#171a21);border-color:#2b3550}.insight p{margin:6px 0;color:#c9cfdc}
+
+/* range section */
+.range-head{grid-column:span 12;display:flex;align-items:baseline;justify-content:space-between;gap:24px;flex-wrap:wrap;padding:48px 0 8px}
+.range-head h2{font-size:var(--s-h2);margin:0}
+.toolbar{display:flex;align-items:center;gap:10px}
+.seg{display:flex;background:var(--dusk);border-radius:8px;padding:3px}
+.seg button{background:none;border:0;color:var(--haze);font:inherit;font-size:var(--s-sm);padding:5px 12px;border-radius:6px;cursor:pointer}
+.seg button.on{background:var(--moonlight);color:var(--twilight)}
+.toolbar input[type=date]{background:var(--dusk);color:var(--moonlight);border:0;border-radius:8px;padding:6px 9px;font:inherit;font-size:var(--s-sm);color-scheme:dark}
+.btn{background:var(--dusk);color:var(--moonlight);border:0;border-radius:8px;padding:7px 14px;font:inherit;font-size:var(--s-sm);cursor:pointer}
+.btn:hover{background:#353C6C}.btn:disabled{opacity:.5;cursor:wait}.btn.sm{padding:2px 9px}
+
+/* headline figures */
+.card.kpi{border-top:0;padding:16px 0 32px}
+.kpi .l{color:var(--haze);font-size:var(--s-sm)}
+.kpi .v{font-family:var(--display);font-size:var(--s-h1);font-weight:600;font-stretch:85%;letter-spacing:-.02em}
+.delta{font-size:var(--s-sm);margin-left:8px}.up{color:var(--sodium)}.down{color:var(--dawn)}
+
+/* lists and bars */
+.bar-row{display:grid;grid-template-columns:130px 1fr 60px;align-items:center;gap:12px;margin:8px 0}
+.bar-row .track{height:8px;background:var(--dusk);border-radius:4px;overflow:hidden}.bar-row .fill{height:100%;border-radius:4px}
+.bar-row .n{color:var(--haze);text-align:right}
+.legend{display:flex;flex-wrap:wrap;gap:14px;margin-top:12px;font-size:var(--s-sm);color:var(--haze)}.legend i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:6px}
+
+/* goals */
+.goal{display:grid;grid-template-columns:1fr auto;gap:6px 12px;padding:14px 0;border-top:1px solid var(--dusk)}.goal:first-of-type{border-top:0;padding-top:0}
+.goal .t{font-weight:700}.goal .s{color:var(--haze);font-size:var(--s-sm);text-align:right}
+.dots{grid-column:span 2;display:flex;gap:3px}.dots span{flex:1;height:12px;border-radius:2px}
+
+/* habits */
+.habit{display:grid;grid-template-columns:22px 1fr auto;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--dusk);cursor:pointer;user-select:none}
+.habit .box{width:18px;height:18px;border:1.5px solid var(--haze);border-radius:5px;display:grid;place-items:center;font-size:12px;color:var(--twilight)}.habit.done .box{background:var(--dawn);border-color:var(--dawn)}
+.habit .hd{display:flex;gap:3px}.habit .hd span{width:9px;height:9px;border-radius:2px;background:var(--dusk)}.habit .hd span.on{background:var(--dawn)}
+.hnav{float:right;display:flex;align-items:center;gap:6px;font-family:var(--text);font-size:var(--s-sm);font-weight:400;color:var(--moonlight)}
+
+/* tables */
+table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:10px 8px;border-bottom:1px solid var(--dusk)}th{color:var(--haze);font-weight:400;font-size:var(--s-sm)}
+svg text{fill:var(--haze);font:11px var(--text)}
+.insight p{margin:0 0 10px;max-width:60ch}
 </style></head><body><div class="wrap">
-<header><div><h1>Daily Dashboard</h1><div class="sub" id="range"></div></div><div class="hdr-r"><div class="sub" id="gen"></div><button id="refresh" class="btn" hidden>Refresh data</button></div></header>
-<div class="toolbar" id="toolbar" hidden><div class="seg" id="presets"><button data-d="7">7 days</button><button data-d="28">28 days</button><button data-d="90">90 days</button><button data-d="all">All</button></div>
-  <input type="date" id="rs"><span class="sub">→</span><input type="date" id="re"></div>
-<div class="grid">
+<header><div class="brand">jeryl-os</div><div class="hdr-r"><div class="sub" id="gen"></div><button id="refresh" class="btn" hidden>Refresh data</button></div></header>
+<div class="grid"><div class="range-head"><h2 id="range">Days</h2><div class="toolbar" id="toolbar" hidden><div class="seg" id="presets"><button data-d="7">7 days</button><button data-d="28">28 days</button><button data-d="90">90 days</button><button data-d="all">All</button></div>
+  <input type="date" id="rs"><span class="sub">→</span><input type="date" id="re"></div></div>
   <div class="card kpi c3"><div class="l">Avg screen time / day</div><div><span class="v" id="k1"></span><span class="delta" id="k1d"></span></div></div>
   <div class="card kpi c3"><div class="l">After 11pm / day</div><div><span class="v" id="k2"></span><span class="delta" id="k2d"></span></div></div>
   <div class="card kpi c3"><div class="l">App switches / day</div><div><span class="v" id="k3"></span><span class="delta" id="k3d"></span></div></div>
@@ -47,8 +97,8 @@ svg text{fill:var(--mute);font-size:10px}
     <div class="legend" id="dlegend"></div><p class="sub" style="margin:8px 0 0">Faded bars are partial days (data starts or ends mid-day) and are left out of averages and goals.</p></div>
   <div class="card c4 insight"><h2>What the data says</h2><div id="insights"></div></div>
 
-  <div class="card c5"><h2>Top apps <span class="sub" style="text-transform:none;letter-spacing:0">· avg per day</span></h2><div id="apps"></div></div>
-  <div class="card c7"><h2>When you use your phone <span class="sub" style="text-transform:none;letter-spacing:0">· avg minutes per hour</span></h2><div id="heat"></div></div>
+  <div class="card c5"><h2>Top apps, average per day</h2><div id="apps"></div></div>
+  <div class="card c7"><h2>When you use your phone, average minutes per hour</h2><div id="heat"></div></div>
 
   <div class="card c6"><h2>Goals</h2><div id="goals"></div></div>
   <div class="card c6" id="habits-card"><h2>Habits <span class="hnav"><button class="btn sm" id="hprev">‹</button><span id="hdate"></span><button class="btn sm" id="hnext">›</button></span></h2>
@@ -65,8 +115,9 @@ function delta(el,cur,prev,days){el.textContent="";if(cur==null||!prev)return;co
  el.textContent=(p>0?"▲ ":"▼ ")+Math.abs(p)+`% vs prior ${days}d`;el.className="delta "+(p>0?"up":"down")}
 
 function render(D){
- $("range").textContent=`iPhone · ${D.range[0]} → ${D.range[1]} · ${D.days} full days`;
- $("gen").textContent=`Data through ${D.data_through} · built ${D.generated}`;
+ const longDate=iso=>new Date(iso+"T00:00:00Z").toLocaleDateString("en-GB",{day:"numeric",month:"short",timeZone:"UTC"});
+ $("range").textContent=`${longDate(D.range[0])} to ${longDate(D.range[1])}, ${D.days} full days`;
+ $("gen").textContent=`Data up to ${longDate(D.data_through.slice(0,10))}, ${D.data_through.slice(11)}`;
  $("k1").textContent=fmt(D.avg);delta($("k1d"),D.avg,D.avg_prev,D.days);
  $("k2").textContent=fmt(D.late);delta($("k2d"),D.late,D.late_prev,D.days);
  $("k3").textContent=D.pickups??"–";delta($("k3d"),D.pickups,D.pickups_prev,D.days);
@@ -77,13 +128,13 @@ function render(D){
  {const W=760,H=230,pl=34,pb=22,days=D.daily,n=days.length,bw=(W-pl)/Math.max(n,1),step=Math.max(1,Math.ceil(n/8));
   const max=Math.max(600,...days.map(d=>d.total));const y=v=>H-pb-(v/max)*(H-pb-8);
   let s=`<svg viewBox="0 0 ${W} ${H}" width="100%">`;
-  for(let h=0;h<=max/60;h+=2){s+=`<line x1="${pl}" x2="${W}" y1="${y(h*60)}" y2="${y(h*60)}" stroke="#262a33"/><text x="0" y="${y(h*60)+3}">${h}h</text>`}
+  for(let h=0;h<=max/60;h+=2){s+=`<line x1="${pl}" x2="${W}" y1="${y(h*60)}" y2="${y(h*60)}" stroke="#2A3058"/><text x="0" y="${y(h*60)+3}">${h}h</text>`}
   const goal=(D.goals.find(g=>g.metric==="total_min")||{}).max;
   days.forEach((d,i)=>{let base=0;const pad=Math.min(2,bw/6);
    Object.keys(CAT).forEach(c=>{const v=d.cats[c]||0;if(!v)return;s+=`<rect x="${pl+i*bw+pad}" y="${y(base+v)}" width="${bw-2*pad}" height="${y(base)-y(base+v)}" fill="${CAT[c]}" opacity="${d.partial?.35:.9}"><title>${d.date}${d.partial?" (partial day)":""} · ${c}: ${fmt(v)}</title></rect>`;base+=v});
    s+=`<rect x="${pl+i*bw}" y="${y(d.total)}" width="${bw}" height="${y(0)-y(d.total)}" fill="transparent"><title>${d.date}${d.partial?" (partial day)":""}\nTotal ${fmt(d.total)}\nAfter 11pm ${fmt(d.late)}\nSwitches ${d.pickups}</title></rect>`;
    if((n-1-i)%step===0){const last=i===n-1;s+=`<text x="${last?W:pl+i*bw+bw/2}" y="${H-6}" text-anchor="${last?"end":"middle"}">${d.date.slice(5)}</text>`}});
-  if(goal)s+=`<line x1="${pl}" x2="${W}" y1="${y(goal)}" y2="${y(goal)}" stroke="#4fbf8a" stroke-dasharray="4 4"/><text x="${pl+4}" y="${y(goal)-4}" style="fill:#4fbf8a">goal ${goal/60}h</text>`;
+  if(goal)s+=`<line x1="${pl}" x2="${W}" y1="${y(goal)}" y2="${y(goal)}" stroke="#7FC8A9" stroke-dasharray="4 4"/><text x="${pl+4}" y="${y(goal)-4}" style="fill:#7FC8A9">goal ${goal/60}h</text>`;
   $("daily").innerHTML=s+"</svg>";
   $("dlegend").innerHTML=Object.entries(CAT).map(([c,col])=>`<span><i style="background:${col}"></i>${c}</span>`).join("")}
 
@@ -101,7 +152,7 @@ function render(D){
 
  // goals
  $("goals").innerHTML=D.goals.map(g=>`<div class="goal"><div class="t">${g.label}</div><div class="s">🔥 ${g.streak}-day streak · ${g.hit_rate??"–"}% of days</div>
-  <div class="dots">${g.history.map(h=>`<span title="${h.date}: ${fmt(h.value)}" style="background:${h.ok?"#4fbf8a":"#3a2427"}"></span>`).join("")}</div></div>`).join("")+`<p class="sub">Each square is a day in the selected range · edit targets in goals.json</p>`;
+  <div class="dots">${g.history.map(h=>`<span title="${h.date}: ${fmt(h.value)}" style="background:${h.ok?"var(--dawn)":"var(--miss)"}"></span>`).join("")}</div></div>`).join("")+`<p class="sub">Each square is one day in the selected range. Targets are set in goals.json.</p>`;
 
  // monthly (always all data)
  $("monthly").innerHTML=`<table><tr><th>Month</th><th>Avg / day</th><th>After 11pm</th><th>Switches / day</th><th>Top app</th></tr>`+
@@ -145,7 +196,7 @@ async function loadHabits(){const r=await fetch(`/api/habits${HDAY?"?end="+HDAY:
  $("habits").innerHTML=H.habits.map(h=>{const on=done(HDAY,h.id),n=days.slice(-7).filter(d=>done(d,h.id)).length;
   return `<div class="habit${on?" done":""}" data-h="${h.id}" data-on="${on}"><span class="box">${on?"✓":""}</span><span>${h.label}</span>
    <span class="hd" title="last 14 days · ${n}/7 this week">${days.map(d=>`<span class="${done(d,h.id)?"on":""}" title="${d}"></span>`).join("")}</span></div>`}).join("")
-  +`<p class="sub">Click to tick · ‹ › to fill in earlier days · edit the list in habits.json</p>`;
+  +`<p class="sub">Click a habit to tick it. Use ‹ › to fill in earlier days.</p>`;
  document.querySelectorAll(".habit").forEach(el=>el.onclick=async()=>{
   await fetch(`/api/habits/${HDAY}/${el.dataset.h}`,{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({done:el.dataset.on!=="true"})});
   loadHabits()})}
