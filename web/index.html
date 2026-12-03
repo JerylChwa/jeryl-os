@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>This week · jeryl-os</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="static/style.css">
+<style>
+/* week board: one row per habit, one column per day. Amber shading on doom scrolling is the page's one loud element. */
+.week-head{display:flex;align-items:baseline;justify-content:space-between;gap:24px;flex-wrap:wrap;margin:8px 0 6px}
+.week-head h1{font-size:var(--s-hero);line-height:1;font-stretch:80%;font-weight:700;letter-spacing:-.025em}
+.wnav{display:flex;align-items:center;gap:8px;font-size:var(--s-body)}
+.wnav #wlabel{min-width:150px;text-align:center}
+.summary{color:var(--haze);margin:0 0 36px;max-width:90ch}
+.summary b{color:var(--moonlight);font-weight:600}
+
+.board{width:100%;border-collapse:separate;border-spacing:6px 0;table-layout:fixed;margin-left:-6px;width:calc(100% + 12px)}
+.board th,.board td{border:0;padding:0;text-align:center;vertical-align:middle}
+.board col.lab{width:210px}.board col.wk{width:130px}
+.board thead th{padding:0 0 14px;font-weight:400;color:var(--haze);font-size:var(--s-sm)}
+.board thead th .dnum{display:block;font-family:var(--display);font-size:var(--s-h3);font-weight:600;color:var(--moonlight);font-stretch:85%}
+.board thead th.today .dnum{color:var(--sodium)}
+.board tbody th{text-align:left;font-size:var(--s-body);font-weight:600;color:var(--moonlight);padding:0 12px 0 0;white-space:nowrap}
+.board tbody th .how{display:block;font-weight:400;color:var(--haze);font-size:var(--s-sm)}
+.board tbody tr.group-start th,.board tbody tr.group-start td{border-top:1px solid var(--dusk)}
+.board tbody tr > *{height:64px}
+.board tr.sub > *{height:40px}
+.board tr.sub th{font-size:var(--s-sm);font-weight:400;color:var(--haze);padding-left:16px}
+.board td.today{background:rgba(230,232,242,.04)}
+.board td.wk,.board th.wk{text-align:right;padding-right:4px;color:var(--haze);font-size:var(--s-sm)}
+.board td.wk b{display:block;color:var(--moonlight);font-size:var(--s-body);font-weight:600}
+
+/* doom cells: amber, stronger with more hours */
+.doom{display:grid;place-items:center;height:48px;border-radius:8px;font-weight:600}
+tr.sub .doom{height:30px;font-weight:400;font-size:var(--s-sm)}
+.none{color:var(--haze);opacity:.6}
+
+/* slept early (automatic) */
+.sleep{display:flex;flex-direction:column;align-items:center;line-height:1.2}
+.sleep .mark{font-size:18px}.sleep .yes{color:var(--dawn)}.sleep .no{color:var(--haze)}
+.sleep small{color:var(--haze);font-size:12px}
+
+/* habit cells: click to tick */
+.tick{width:40px;height:40px;border-radius:50%;border:1.5px solid rgba(138,144,176,.55);background:none;color:var(--twilight);font-size:18px;cursor:pointer;display:inline-grid;place-items:center}
+.tick:hover{border-color:var(--moonlight)}
+.tick[aria-pressed="true"]{background:var(--dawn);border-color:var(--dawn)}
+.tick:disabled{cursor:default;opacity:.3}
+.tick:disabled:hover{border-color:rgba(138,144,176,.55)}
+
+.foot{display:flex;justify-content:space-between;gap:24px;flex-wrap:wrap;margin-top:28px;color:var(--haze);font-size:var(--s-sm)}
+.foot a{color:var(--moonlight);font-size:var(--s-body);text-underline-offset:4px}
+.foot a:hover{color:var(--sodium)}
+.err{color:var(--sodium)}
+</style></head><body><div class="wrap">
+<header><div class="brand">jeryl-os</div><div class="hdr-r"><div class="sub" id="gen"></div><button id="refresh" class="btn">Refresh data</button></div></header>
+
+<div class="week-head">
+  <h1 id="title">This week</h1>
+  <div class="wnav"><button class="btn sm" id="prev" aria-label="Previous week">‹</button><span id="wlabel"></span><button class="btn sm" id="next" aria-label="Next week">›</button><button class="btn sm" id="thisweek" hidden>This week</button></div>
+</div>
+<p class="summary" id="summary"></p>
+
+<table class="board" id="board"><caption class="sub" style="caption-side:bottom" hidden>Week board</caption></table>
+
+<div class="foot">
+  <span>Click a circle to tick a habit. Slept early means the phone went down by <span id="cutoff">12am</span>; it fills in by itself.</span>
+  <a href="/details">Open phone details</a>
+</div>
+</div>
+<script>
+const $=id=>document.getElementById(id);
+const fmt=m=>m==null?"":m>=60?`${Math.floor(m/60)}h ${String(m%60).padStart(2,"0")}m`:`${m}m`;
+const addDays=(iso,n)=>{const d=new Date(iso+"T00:00:00Z");d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10)};
+const dlabel=(iso,o)=>new Date(iso+"T00:00:00Z").toLocaleDateString("en-GB",{timeZone:"UTC",...o});
+const clock12=t=>{if(!t)return"";const[h,m]=t.split(":").map(Number);if(h===0&&m===0)return"midnight";return`${h%12||12}:${String(m).padStart(2,"0")}${h<12?"am":"pm"}`};
+
+// amber, stronger with more minutes; 6h+ is full strength
+function doomCell(min,big){
+ if(min==null)return`<span class="none">·</span>`;
+ const a=Math.min(1,min/(big?360:120)),bg=`rgba(242,165,65,${(0.08+a*0.82).toFixed(2)})`,fg=a>.55?"var(--twilight)":"var(--moonlight)";
+ return`<div class="doom" style="background:${bg};color:${fg}">${min===0?"0":fmt(min)}</div>`}
+
+let W=null;
+async function load(){
+ const q=new URLSearchParams(location.search).get("week");
+ const r=await fetch("/api/week"+(q?"?start="+q:""));if(!r.ok)throw new Error(await r.text());
+ W=await r.json();render(W)}
+
+function render(W){
+ const days=W.days,isThis=days.some(d=>d.date===W.today);
+ $("gen").textContent=W.data_through?`Data up to ${dlabel(W.data_through.slice(0,10),{day:"numeric",month:"short"})}, ${W.data_through.slice(11)}`:"";
+ $("title").textContent=isThis?"This week":`Week of ${dlabel(W.start,{day:"numeric",month:"long"})}`;
+ $("wlabel").textContent=`${dlabel(days[0].date,{day:"numeric",month:"short"})} – ${dlabel(days[6].date,{day:"numeric",month:"short"})}`;
+ $("next").disabled=isThis;$("thisweek").hidden=isThis;
+ $("cutoff").textContent=clock12(W.slept_early_by);
+
+ // summary sentence
+ const known=days.filter(d=>d.doom_min!=null),full=known.filter(d=>!d.partial);
+ const tot=known.reduce((a,d)=>a+d.doom_min,0),avg=full.length?Math.round(full.reduce((a,d)=>a+d.doom_min,0)/full.length):null;
+ const slept=days.filter(d=>d.slept_early!=null),early=slept.filter(d=>d.slept_early).length;
+ $("summary").innerHTML=known.length?
+  `<b>${fmt(tot)}</b> of doom scrolling ${isThis?"so far this week":"this week"}`+(avg!=null?`, about <b>${fmt(avg)}</b> a full day`:"")+
+  (slept.length?`. Slept early on <b>${early} of ${slept.length}</b> nights.`:".")
+  :"No phone data for this week.";
+
+ const head=`<colgroup><col class="lab">${days.map(()=>"<col>").join("")}<col class="wk"></colgroup>
+  <thead><tr><th></th>${days.map(d=>`<th class="${d.date===W.today?"today":""}" scope="col">${dlabel(d.date,{weekday:"short"})}<span class="dnum">${+d.date.slice(8)}</span></th>`).join("")}<th class="wk" scope="col">Week</th></tr></thead>`;
+ const td=(d,inner)=>`<td class="${d.date===W.today?"today":""}">${inner}</td>`;
+ const rows=[];
+ // phone rows (automatic)
+ rows.push(`<tr class="group-start"><th scope="row">Doom scrolling<span class="how">from your phone</span></th>${days.map(d=>td(d,doomCell(d.doom_min,true))).join("")}<td class="wk"><b>${fmt(tot)||"·"}</b>total</td></tr>`);
+ const lateKnown=days.filter(d=>d.doom_late_min!=null),lateTot=lateKnown.reduce((a,d)=>a+d.doom_late_min,0);
+ rows.push(`<tr class="sub"><th scope="row">after 11pm</th>${days.map(d=>td(d,doomCell(d.doom_late_min,false))).join("")}<td class="wk"><b>${lateKnown.length?fmt(lateTot):"·"}</b></td></tr>`);
+ rows.push(`<tr class="group-start"><th scope="row">Slept early<span class="how">phone down by ${clock12(W.slept_early_by)}</span></th>${days.map(d=>td(d,
+   d.slept_early==null?`<span class="none">·</span>`:`<div class="sleep"><span class="mark ${d.slept_early?"yes":"no"}">${d.slept_early?"✓":"✗"}</span><small>${clock12(d.put_down)||"no break"}</small></div>`)).join("")}
+   <td class="wk"><b>${slept.length?`${early}/${slept.length}`:"·"}</b>nights</td></tr>`);
+ // manual habits
+ const elapsed=days.filter(d=>!d.future).length;
+ W.habits.forEach((h,i)=>{const n=days.filter(d=>(W.ticks[d.date]||[]).includes(h.id)).length;
+  rows.push(`<tr class="${i===0?"group-start":""}"><th scope="row">${h.label}</th>${days.map(d=>{const on=(W.ticks[d.date]||[]).includes(h.id);
+   return td(d,`<button class="tick" data-d="${d.date}" data-h="${h.id}" aria-pressed="${on}" ${d.future?"disabled":""} aria-label="${h.label}, ${dlabel(d.date,{weekday:"long",day:"numeric",month:"long"})}">${on?"✓":""}</button>`)}).join("")}
+   <td class="wk"><b>${n}/${elapsed}</b>days</td></tr>`)});
+ $("board").innerHTML=head+`<tbody>${rows.join("")}</tbody>`;
+ document.querySelectorAll(".tick:not(:disabled)").forEach(b=>b.onclick=()=>toggle(b));
+}
+
+async function toggle(b){
+ const on=b.getAttribute("aria-pressed")!=="true";
+ b.setAttribute("aria-pressed",on);b.textContent=on?"✓":"";     // show it straight away
+ const r=await fetch(`/api/habits/${b.dataset.d}/${b.dataset.h}`,{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({done:on})});
+ if(!r.ok){alert("Couldn't save that tick: "+(await r.json()).detail);}
+ await load();
+}
+
+function goWeek(start){const q=new URLSearchParams();if(start)q.set("week",start);history.replaceState(null,"",start?"?"+q:"/");load()}
+$("prev").onclick=()=>goWeek(addDays(W.start,-7));
+$("next").onclick=()=>goWeek(addDays(W.start,7));
+$("thisweek").onclick=()=>goWeek(null);
+$("refresh").onclick=async()=>{const b=$("refresh");b.disabled=true;b.textContent="Refreshing…";
+ try{await fetch("/api/refresh",{method:"POST"});await load()}catch(e){alert("Refresh failed: "+e)}finally{b.disabled=false;b.textContent="Refresh data"}};
+
+load().catch(e=>{$("board").outerHTML=`<p class="err">Couldn't load this week: ${e.message}. Is the server running? See logs/server.log.</p>`});
+</script></body></html>
