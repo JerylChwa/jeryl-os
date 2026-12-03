@@ -74,9 +74,20 @@ def iso_date(v, name):
         raise HTTPException(400, f"{name} must be YYYY-MM-DD")
 
 
+WEB = os.path.join(HERE, "web")
+
+
 @app.get("/", response_class=HTMLResponse, include_in_schema=False)
-def page():
-    return open(os.path.join(HERE, "dashboard_template.html")).read()
+def board_page():
+    """Main page: this week's habits and doom scrolling."""
+    p = os.path.join(WEB, "index.html")
+    return open(p if os.path.exists(p) else os.path.join(WEB, "details.html")).read()
+
+
+@app.get("/details", response_class=HTMLResponse, include_in_schema=False)
+def details_page():
+    """Phone details: last night, when you doom scroll, daily chart, apps, months."""
+    return open(os.path.join(WEB, "details.html")).read()
 
 
 @app.get("/api/summary")

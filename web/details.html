@@ -1,36 +1,33 @@
 <!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8"><title>Daily Dashboard</title>
+<html lang="en"><head><meta charset="utf-8"><title>Phone details · jeryl-os</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="static/style.css">
 <style>
 /* page-specific styles */
+.crumbs{display:flex;align-items:baseline;gap:8px}.brand{color:inherit;text-decoration:none}a.brand:hover{color:var(--sodium)}
 </style></head><body><div class="wrap">
-<header><div class="brand">jeryl-os</div><div class="hdr-r"><div class="sub" id="gen"></div><button id="refresh" class="btn" hidden>Refresh data</button></div></header>
+<header><div class="crumbs"><a class="brand" href="/">jeryl-os</a> <span class="sub">/ Phone details</span></div><div class="hdr-r"><div class="sub" id="gen"></div><button id="refresh" class="btn" hidden>Refresh data</button></div></header>
 <section class="night" id="night">
   <div class="dial" id="dial" role="img" aria-label="Phone use over last night, as a 24-hour clock"></div>
   <div class="night-text">
     <p class="sub" id="nightdate"></p>
     <h1 class="headline" id="putdown"></h1>
     <div id="nightfacts"></div>
-    <div class="today">
-      <h2>Habits <span class="hnav"><button class="btn sm" id="hprev" aria-label="Previous day">‹</button><span id="hdate"></span><button class="btn sm" id="hnext" aria-label="Next day">›</button></span></h2>
-      <div id="habits"><p class="sub">Habit tracking needs the local server (http://127.0.0.1:8765).</p></div>
-    </div>
   </div>
 </section>
 <div class="grid"><div class="range-head"><h2 id="range">Days</h2><div class="toolbar" id="toolbar" hidden><div class="seg" id="presets"><button data-d="7">7 days</button><button data-d="28">28 days</button><button data-d="90">90 days</button><button data-d="all">All</button></div>
   <input type="date" id="rs"><span class="sub">→</span><input type="date" id="re"></div></div>
-  <div class="card kpi c3"><div class="l">Avg screen time / day</div><div><span class="v" id="k1"></span><span class="delta" id="k1d"></span></div></div>
-  <div class="card kpi c3"><div class="l">After 11pm / day</div><div><span class="v" id="k2"></span><span class="delta" id="k2d"></span></div></div>
-  <div class="card kpi c3"><div class="l">App switches / day</div><div><span class="v" id="k3"></span><span class="delta" id="k3d"></span></div></div>
-  <div class="card kpi c3"><div class="l">Goals hit</div><div><span class="v" id="k4"></span></div></div>
+  <div class="card kpi c3"><div class="l">Doom scrolling a day</div><div><span class="v" id="k1"></span><span class="delta" id="k1d"></span></div></div>
+  <div class="card kpi c3"><div class="l">Phone after 11pm a day</div><div><span class="v" id="k2"></span><span class="delta" id="k2d"></span></div></div>
+  <div class="card kpi c3"><div class="l">All screen time a day</div><div><span class="v" id="k3"></span><span class="delta" id="k3d"></span></div></div>
+  <div class="card kpi c3"><div class="l">App switches a day</div><div><span class="v" id="k4"></span></div></div>
 
   <div class="card c8"><h2>Daily screen time</h2><div id="daily"></div>
     <div class="legend" id="dlegend"></div><p class="sub" style="margin:8px 0 0">Faded bars are partial days (data starts or ends mid-day) and are left out of averages and goals.</p></div>
   <div class="card c4 insight"><h2>What the data says</h2><div id="insights"></div></div>
 
   <div class="card c5"><h2>Top apps, average per day</h2><div id="apps"></div></div>
-  <div class="card c7"><h2>When you use your phone, average minutes per hour</h2><div id="heat"></div></div>
+  <div class="card c7"><h2>When you doom scroll, average minutes per hour</h2><div id="heat"></div></div>
 
   <div class="card c6"><h2>Goals</h2><div id="goals"></div></div>
   <div class="card c6"><h2>Month over month</h2><div id="monthly"></div>
@@ -49,11 +46,11 @@ function render(D){
  $("range").textContent=`${longDate(D.range[0])} to ${longDate(D.range[1])}, ${D.days} full days`;
  $("gen").textContent=`Data up to ${longDate(D.data_through.slice(0,10))}, ${D.data_through.slice(11)}`;
  drawNight(D.night);
- $("k1").textContent=fmt(D.avg);delta($("k1d"),D.avg,D.avg_prev,D.days);
+ $("k1").textContent=fmt(D.doom);delta($("k1d"),D.doom,D.doom_prev,D.days);
  $("k2").textContent=fmt(D.late);delta($("k2d"),D.late,D.late_prev,D.days);
- $("k3").textContent=D.pickups??"–";delta($("k3d"),D.pickups,D.pickups_prev,D.days);
+ $("k3").textContent=fmt(D.avg);delta($("k3d"),D.avg,D.avg_prev,D.days);
  const hit=D.goals.reduce((a,g)=>a+g.history.filter(h=>h.ok).length,0),tot=D.goals.reduce((a,g)=>a+g.history.length,0);
- $("k4").textContent=`${hit}/${tot}`;
+ $("k4").textContent=D.pickups??"–";
 
  // daily stacked bars
  {const W=760,H=230,pl=34,pb=22,days=D.daily,n=days.length,bw=(W-pl)/Math.max(n,1),step=Math.max(1,Math.ceil(n/8));
@@ -77,9 +74,9 @@ function render(D){
  {const W=640,cw=(W-34)/24,ch=22,H=7*ch+20;
   const max=Math.max(...D.heatmap.flat(),1);let s=`<svg viewBox="0 0 ${W} ${H}" width="100%">`;
   D.heatmap.forEach((row,w)=>{s+=`<text x="0" y="${w*ch+15}">${DAYS[w]}</text>`;row.forEach((v,h)=>{const a=v/max;
-   const late=[23,0,1,2,3].includes(h);s+=`<rect x="${34+h*cw}" y="${w*ch+2}" width="${cw-2}" height="${ch-3}" rx="3" fill="${late?"#e0675f":"#7aa2ff"}" fill-opacity="${0.06+a*0.94}"><title>${DAYS[w]} ${h}:00 · ${v} min</title></rect>`})});
+   const late=[23,0,1,2,3].includes(h);s+=`<rect x="${34+h*cw}" y="${w*ch+2}" width="${cw-2}" height="${ch-3}" rx="3" fill="${late?"#F2A541":"#9DB8D9"}" fill-opacity="${0.06+a*0.94}"><title>${DAYS[w]} ${h}:00 · ${v} min</title></rect>`})});
   for(let h=0;h<24;h+=3)s+=`<text x="${34+h*cw}" y="${H-2}">${h}:00</text>`;
-  $("heat").innerHTML=s+`</svg><p class="sub">Red columns = 11pm–4am.</p>`}
+  $("heat").innerHTML=s+`</svg><p class="sub">Amber columns are 11pm to 4am. Doom-scrolling apps are listed under "_doom" in apps.json.</p>`}
 
  // goals
  $("goals").innerHTML=D.goals.map(g=>`<div class="goal"><div class="t">${g.label}</div><div class="s">🔥 ${g.streak}-day streak · ${g.hit_rate??"–"}% of days</div>
@@ -155,24 +152,9 @@ function drawNight(N){
  $("nightfacts").innerHTML=f.map(t=>`<p>${t}</p>`).join("")}
 const fmtClock=m=>{const t=(720+Math.round(m))%1440;return`${Math.floor(t/60)}:${String(t%60).padStart(2,"0")}`};
 
-// habits: tick the selected day; dots show the 14 days up to it
-let HDAY=null;
-async function loadHabits(){const r=await fetch(`/api/habits${HDAY?"?end="+HDAY:""}`);const H=await r.json();HDAY=HDAY||H.today;
- $("hdate").textContent=HDAY===H.today?"Today":new Date(HDAY+"T00:00:00Z").toLocaleDateString(undefined,{weekday:"short",day:"numeric",month:"short",timeZone:"UTC"});
- $("hnext").disabled=HDAY>=H.today;
- const days=[...Array(14)].map((_,i)=>addDays(HDAY,i-13)),done=(d,h)=>(H.log[d]||[]).includes(h);
- $("habits").innerHTML=H.habits.map(h=>{const on=done(HDAY,h.id),n=days.slice(-7).filter(d=>done(d,h.id)).length;
-  return `<div class="habit${on?" done":""}" data-h="${h.id}" data-on="${on}"><span class="box">${on?"✓":""}</span><span>${h.label}</span>
-   <span class="hd" title="last 14 days · ${n}/7 this week">${days.map(d=>`<span class="${done(d,h.id)?"on":""}" title="${d}"></span>`).join("")}</span></div>`}).join("")
-  +`<p class="sub">Click a habit to tick it. Use ‹ › to fill in earlier days.</p>`;
- document.querySelectorAll(".habit").forEach(el=>el.onclick=async()=>{
-  await fetch(`/api/habits/${HDAY}/${el.dataset.h}`,{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({done:el.dataset.on!=="true"})});
-  loadHabits()})}
-$("hprev").onclick=()=>{HDAY=addDays(HDAY,-1);loadHabits()};
-$("hnext").onclick=()=>{HDAY=addDays(HDAY,1);loadHabits()};
 $("rs").onchange=$("re").onchange=()=>{if($("rs").value&&$("re").value)setRange($("rs").value,$("re").value)};
-if(BAKED){render(BAKED);$("hprev").hidden=$("hnext").hidden=true}
-else{const b=$("refresh");b.hidden=false;$("toolbar").hidden=false;loadHabits();
+if(BAKED)render(BAKED);
+else{const b=$("refresh");b.hidden=false;$("toolbar").hidden=false;
  b.onclick=async()=>{b.disabled=true;b.textContent="Refreshing…";
   try{const r=await(await fetch("/api/refresh",{method:"POST"})).json();
    b.title=[r.fetch&&r.fetch.message,r.parse&&r.parse.message].filter(Boolean).join("\n");await load()}

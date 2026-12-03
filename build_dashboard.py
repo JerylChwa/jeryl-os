@@ -74,6 +74,7 @@ def day_stats(con, apps):
     doom = load_doom()
     s = {"total": defaultdict(float), "late": defaultdict(float), "pickups": defaultdict(int),
          "doom": defaultdict(float), "doom_late": defaultdict(float),
+         "doom_hour": defaultdict(lambda: defaultdict(float)),
          "cat": defaultdict(lambda: defaultdict(float)), "app": defaultdict(lambda: defaultdict(float)),
          "hour": defaultdict(lambda: defaultdict(float)), "data_through": 0}
     for b, st, en in sessions:
@@ -87,7 +88,7 @@ def day_stats(con, apps):
             s["hour"][d][local.hour] += secs
             if local.hour in LATE_HOURS: s["late"][d] += secs
             if b in doom:
-                s["doom"][d] += secs
+                s["doom"][d] += secs; s["doom_hour"][d][local.hour] += secs
                 if local.hour in LATE_HOURS: s["doom_late"][d] += secs
     return s
 
@@ -248,10 +249,10 @@ def compute(con, start=None, end=None):
         return [{"name": a, "cat": cats.get(a, "Other"), "min": round(v / 60 / max(len(ds), 1))}
                 for a, v in sorted(agg.items(), key=lambda x: -x[1])[:k]]
 
-    heat = [[0.0] * 24 for _ in range(7)]
+    heat = [[0.0] * 24 for _ in range(7)]      # doom scrolling only
     for d in sel:
         w = dt.date.fromisoformat(d).weekday()
-        for h, v in s["hour"][d].items(): heat[w][h] += v
+        for h, v in s["doom_hour"][d].items(): heat[w][h] += v
     weeks = max(n / 7, 1)
     heatmap = [[round(v / 60 / weeks) for v in row] for row in heat]
 
@@ -281,6 +282,7 @@ def compute(con, start=None, end=None):
                    "pickups": s["pickups"][d], "partial": d in partial,
                    "cats": {c: round(v / 60) for c, v in s["cat"][d].items()}} for d in chart],
         "avg": avg("total", sel), "avg_prev": avg("total", prev),
+        "doom": avg("doom", sel), "doom_prev": avg("doom", prev),
         "late": avg("late", sel), "late_prev": avg("late", prev),
         "pickups": avg("pickups", sel, 1), "pickups_prev": avg("pickups", prev, 1),
         "apps": top_apps(sel), "heatmap": heatmap, "monthly": monthly, "goals": goal_out,
@@ -291,7 +293,7 @@ def compute(con, start=None, end=None):
 def main():
     con = sqlite3.connect(DB)
     data = compute(con)
-    tpl = open(os.path.join(HERE, "dashboard_template.html")).read()
+    tpl = open(os.path.join(HERE, "web", "details.html")).read()
     out = tpl.replace("/*__DATA__*/null", json.dumps(data))
     open(os.path.join(HERE, "dashboard.html"), "w").write(out)
     print("wrote dashboard.html:", data["range"], "avg", data["avg"], "min/day")
