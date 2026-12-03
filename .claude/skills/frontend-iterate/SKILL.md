@@ -21,6 +21,12 @@ build → screenshot → look → change → screenshot again → compare.
   - writes `.screenshots/<label>-desktop.png` (1400×2000) and
     `.screenshots/<label>-mobile-1..3.png` (true 390px phone width, in 1400px sections)
   - then open each image with the Read tool to see it
+- Hover: `node .claude/skills/frontend-iterate/hover.mjs <url> '<selector>' .screenshots/<name>.png`
+  moves the mouse onto an element and screenshots the tooltip it opens, e.g.
+  `'[data-date="2026-01-05"]'` on the progress grid. Prints the tooltip text.
+- Test data: to see states your real data doesn't have yet, copy `screentime.db` to the
+  scratchpad, change the copy, and run a second server on it:
+  `SCREENTIME_DB=<copy> JERYL_OS_PORT=8799 .venv/bin/python server.py &`
 
 ## Workflow
 
