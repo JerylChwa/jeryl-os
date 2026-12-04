@@ -1,6 +1,6 @@
 # jeryl-os
 
-A personal habit tracker built around phone use. It reads iPhone Screen Time data that macOS syncs to the Mac, stores it permanently in SQLite, and serves a local web app: a week board of doom scrolling, sleep and habits, plus a details page for deeper phone analysis.
+A personal habit tracker built around phone use. It reads iPhone Screen Time data that macOS syncs to the Mac, stores it permanently in SQLite, and serves a local web app: a week board of doom scrolling, sleep and habits, plus a details page for deeper phone analysis. The front end is React + TypeScript.
 
 Everything runs on one Mac, for one user. Nothing is exposed to the network; the only outbound requests go to the GitHub API, to fill in the Coding habit from your pushes.
 
@@ -140,9 +140,8 @@ A FastAPI application served by uvicorn on `127.0.0.1:8765`. It serves the pages
 
 | Method and path | Purpose |
 |---|---|
-| `GET /` | the week board (`web/index.html`) |
-| `GET /details` | the phone details page (`web/details.html`) |
-| `GET /next`, `GET /next/{path:path}` | the new React front end (`frontend/dist`), being built to replace the pages above; any path that isn't a built file gets `index.html` |
+| `GET /` | the main page: progress, this week, last night (`frontend/dist/index.html`) |
+| `GET /details` | the phone details page (the same `index.html`; the app's router picks the page) |
 | `GET /api/week?start=` | one Monday–Sunday week: doom scrolling, sleep, habit list and ticks (`metrics.week`) |
 | `GET /api/summary?start=&end=` | phone details for a date range (`metrics.compute`) |
 | `GET /api/habits` | all habits, archived included, with current targets |
@@ -155,6 +154,8 @@ A FastAPI application served by uvicorn on `127.0.0.1:8765`. It serves the pages
 | `POST /api/sources/check?force=` | ask GitHub for new pushes; skipped if today already has one or the last try was under 10 minutes ago, unless `force=true` |
 | `GET /docs`, `GET /redoc` | interactive API documentation (Swagger UI, ReDoc) |
 
+The built scripts, styles and fonts are served as files under `/assets` (from `frontend/dist/assets`; names are hashed, so they can be cached).
+
 **Computation** (`metrics.py`) works on the `sessions` table at request time. It splits sessions into hourly buckets in local time, then aggregates them per day: total time, doom scrolling (apps listed under `_doom` in `apps.json`), time between 23:00 and 04:00, app switches, categories, apps and a weekday × hour grid of doom scrolling. The first and last days of the data are partial, so they are drawn in the chart but excluded from averages.
 
 **Nights.** A night runs from 12:00 to 12:00 the next day. Sessions less than 10 minutes apart are merged into blocks. The phone-down time is the start of the longest gap of 3 hours or more that begins between 21:00 and 06:00. "Slept early" means that time is at or before `slept_early_by` in `habits.json` (default midnight).
@@ -165,7 +166,7 @@ A FastAPI application served by uvicorn on `127.0.0.1:8765`. It serves the pages
 
 "Coding" counts a day if you pushed to GitHub that day, whenever the commits were made. Each check is one request for your repos sorted by latest push, plus one request per repo pushed since the last check, for that repo's activity log (`GET /repos/{repo}/activity`), which records every push with its time. Each push is stored once in `evidence`, keyed by its activity ID; days are local dates (a push at 00:30 counts for the new day).
 
-Checks run when the week board opens (unless today already has a push, or the last try was under 10 minutes ago), on **Refresh data**, and once a day after noon from the server's hourly loop, so days you never open the page are still recorded. If a check fails, the next one starts from the last successful one, an hour earlier to allow for slow recording on GitHub's side.
+Checks run when the main page opens (unless today already has a push, or the last try was under 10 minutes ago), on **refresh**, and once a day after noon from the server's hourly loop, so days you never open the page are still recorded. If a check fails, the next one starts from the last successful one, an hour earlier to allow for slow recording on GitHub's side.
 
 The account-wide events feed (`GET /users/{user}/events`) looks like the obvious source but was tested and missed most pushes, so it isn't used.
 
@@ -177,46 +178,48 @@ The account-wide events feed (`GET /users/{user}/events`) looks like the obvious
 | DNS rebinding (a website points its domain at 127.0.0.1 to read local servers) | `TrustedHostMiddleware`: only `Host: 127.0.0.1` / `localhost` is accepted |
 | Cross-site writes (a website submits requests to the local API) | POST/PUT/DELETE with a foreign `Origin` header are rejected with 403 |
 
-### 6. Front end: `web/`
+### 6. Front end: `frontend/`
 
-Two HTML pages with vanilla JavaScript, sharing `static/style.css` and self-hosted fonts (`static/fonts/`, SIL Open Font License). Charts are inline SVG. It has no framework, no dependencies and no build step.
+React 19 + TypeScript, built with Vite into `frontend/dist`, which `server.py` serves. Data comes from the API through TanStack Query (`src/api/hooks.ts`), which caches responses and reloads the affected ones after a change; the response types in `src/api/types.ts` are written by hand to match the API. Routing is React Router (`/`, `/details`). The edit-habits panel uses Radix Dialog for focus handling and keyboard access. Charts are plain SVG. Styles are CSS modules plus shared design tokens (`src/styles/tokens.css`); fonts are self-hosted (`src/fonts/`, SIL Open Font License).
 
-**Same origin.** The server that provides the API also serves the page, so the browser loads both from one origin:
+**Same origin.** The server that provides the API also serves the app, so the browser loads both from one origin and needs no CORS:
 
 ```
 Browser                                    server.py  (one process, port 8765)
    │ GET /                                      │
-   │ ─────────────────────────────────────────▶ │ board_page()  reads web/index.html
-   │ ◀───────────────────── HTML + CSS + JS ─── │
+   │ ─────────────────────────────────────────▶ │ page()        frontend/dist/index.html
+   │ GET /assets/index-….js, .css, fonts        │
+   │ ─────────────────────────────────────────▶ │ /assets       frontend/dist/assets
    │                                            │
    │ fetch("/api/week?start=…")                 │
    │ ─────────────────────────────────────────▶ │ week()        metrics.week + habit_log
    │ ◀────────────────────────────────── JSON ─ │
-   │ render(week): the board                    │
    │                                            │
    │ PUT /api/habits/{date}/{habit} on click    │
    │ ◀────────────────────────────────────────▶ │ set_habit()   habit_log
 ```
 
-The page calls the API with relative URLs (`/api/...`), which resolve to the origin the page was loaded from. This has three consequences:
+**Developing.** `cd frontend && npm run dev` serves the app with live reload on http://127.0.0.1:5173 and forwards `/api` to the running server. `npm run build` (type check, then build) updates what the server serves; reload the page to see it. `npm test` runs the unit tests (Vitest).
 
-- **No CORS.** Browsers restrict cross-origin requests, and page and API share an origin, so no CORS configuration is needed.
-- **One process to run.** There is no separate front-end server, bundler or reverse proxy.
-- **No restart for page edits.** Pages are read on each request, so changes appear on reload.
+**Look.** Paper by day, lights off (dark) automatically from 9pm to 7am; the header switch or the L key overrides it, and the choice is remembered (`?lights=on|off` forces it for one visit). Section titles are italic serif. Handwritten pen notes in the margin come from simple rules on the data, for example "oops →" beside Slept early when a night this week ended after 2am; when no rule applies there is no note, and **boring mode** hides them all.
 
-The common alternative, a separately built single-page app served by a dev server or CDN with the API on another origin, only becomes worthwhile with a component framework or a public deployment. If a build step is added later, FastAPI's `StaticFiles` can serve its output from this same server.
-
-**State in the URL.** The week (`?week=`) and the details date range (`?start=&end=`) are stored in the query string, so reloads and bookmarks keep them.
+**State in the URL.** The week (`?week=`), the progress view (`?progress=year`) and the details date range (`?start=&end=`) are stored in the query string, so reloads and bookmarks keep them.
 
 **Main page** (`/`), top to bottom:
+
+**Intro** with a status line: how fresh the data is, **refresh**, **edit habits** and a link to phone details.
 
 **Progress**, past month (a large calendar) or past year (one column per week, full width): each day is greener the more habits were done. Full green means every daily habit was done; weekly habits add green on days they're done but don't count against other days. In the month view each day also has one dot per habit, in board order: filled for done, a ring for a missed daily habit. Hovering a day lists what was done (✓), missed (✗) or not due that day (–), with weekly progress. Beside the grid: each habit's hit rate, in days for daily habits and in weeks reaching the target for weekly ones. `?progress=year` opens the year view.
 
 **Week board**, a compact table with one column per day, Monday to Sunday:
-- doom scrolling per day, and after 11pm that night, shaded amber by amount
+- doom scrolling per day, and after 11pm that night, as highlighter marks that get stronger with more time
 - one row per habit with its weekly target; click to tick (future days can't be ticked). Automatic habits (Slept early, Coding) are tagged **Auto** and show ✓ or ✗ with a caption (phone-down time, or the repo pushed to) instead of a clickable circle. If GitHub isn't set up or a check fails, the Coding row says so
 - progress against each target, weekly doom totals, and ‹ › to move between weeks
-- **Edit habits** (or `/#edit`): add, rename, retarget, reorder, archive and restore habits
+- a sentence summing up the week
+
+**Last night**: phone-down and pick-up times, and a 6pm-to-noon strip of phone use.
+
+**Edit habits** (or `/#edit`): add, rename, retarget, reorder, archive and restore habits; changes save as they're made.
 
 **Phone details** (`/details`):
 - last night on a 24-hour dial, with the phone-down and pick-up times
@@ -244,7 +247,7 @@ The destination can be overridden with `JERYL_OS_BACKUP_DIR`. To restore: `gunzi
 | **No Docker** | One machine. The data source (a protected macOS folder) and scheduling (launchd) are macOS-specific and not reachable from a container. | Deploying to a server |
 | **launchd, not cron** | launchd is the supported macOS service manager. It catches up after sleep, restarts crashed services and starts them at login. | n/a |
 | **Copy-only C helper for FDA** | Narrowest possible use of an all-or-nothing permission. Everything else runs unprivileged. | A narrower macOS permission becomes available |
-| **Plain HTML pages, same origin** | No build tooling or CORS. Fast to change. | The UI outgrows vanilla JS |
+| **React + TypeScript, served by the same server** | Components and types are easier to review than one large HTML file, and the design needed more structure than vanilla JS gave. Serving the build from `server.py` keeps one origin, so no CORS. | n/a |
 | **Habits in SQLite, not a config file** | The page can add and edit them, they are backed up with the ticks, and target changes are kept per week so past weeks stay accurate. | n/a |
 | **GitHub repo activity, not the events feed** | The events feed missed most pushes in testing. The repo activity log is complete and gives exact push times, at one request per repo pushed since the last check. | GitHub fixes the feed, or you push to many repos a day |
 | **Count pushes, not commits** | A push is a clear, dated action that can't land on a past day. Commits made offline count on the day they're pushed. | n/a |
@@ -274,8 +277,6 @@ Contributor rules, including those for AI assistants, are in `CLAUDE.md`.
 
 ## Setup and usage
 
-**Front-end tests:** `cd frontend && npm test` (Vitest).
-
 **Requirements:** macOS, an iPhone with Screen Time → Share Across Devices enabled, Python 3.11+, Node.js 22+ (to build the front end), the Xcode Command Line Tools (`clang`).
 
 **Install (one time):**
@@ -299,10 +300,11 @@ cp sources.example.json sources.json && chmod 600 sources.json   # paste the tok
 | Task | How |
 |---|---|
 | Open jeryl-os | http://127.0.0.1:8765 (bookmark it) |
-| Pull in new data | **Refresh data** button, or `./dashboard.sh` (refresh, then open) |
-| Add or change habits | **Edit habits** on the week board |
+| Pull in new data | **refresh** link, or `./dashboard.sh` (refresh, then open) |
+| Add or change habits | **edit habits** under the intro, or http://127.0.0.1:8765/#edit |
 | Change the slept-early cutoff | edit `slept_early_by` in `habits.json`, then reload |
 | Change which apps count as doom scrolling | edit `_doom` in `apps.json`, then reload |
+| Rebuild after front-end changes | `cd frontend && npm run build`, then reload |
 | Restart after Python changes | `launchctl kickstart -k gui/$(id -u)/local.jeryl-os.server` |
 | Logs | `logs/fetch.log`, `logs/server.log` |
 | Uninstall agents | `./launchd/install.sh uninstall` |
@@ -326,9 +328,7 @@ habits.py                 habit storage, weekly targets and progress
 github.py                 Coding habit evidence: your pushes, from GitHub
 parse_biome.py            SEGB/protobuf parser → events, sessions
 backup.py                 daily gzip snapshots of screentime.db
-web/index.html            week board (main page)
-web/details.html          phone details page
-frontend/                 new React + TypeScript front end (Vite), served at /next
+frontend/                 React + TypeScript front end (Vite), built to frontend/dist
   src/api/                typed API responses and data hooks
   src/components/         page frame and small shared components
   src/lib/                formatting, light/dark, pen-note rules
@@ -338,7 +338,8 @@ frontend/                 new React + TypeScript front end (Vite), served at /ne
   src/habits/             edit-habits panel (Radix Dialog)
   src/details/            details page: night dial, range picker, charts
   src/pages/              home and details pages
-static/                   shared CSS and self-hosted fonts
+  src/styles/             design tokens and base styles
+  src/fonts/              self-hosted fonts (SIL Open Font License)
 dashboard.sh              refresh data, then open the page
 habits.json               slept-early cutoff
 apps.example.json         template for apps.json (bundle ID → name, category)
