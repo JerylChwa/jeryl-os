@@ -53,19 +53,34 @@ app = FastAPI(title="jeryl-os", description="Local API: phone use, habits, refre
 
 
 # ---- security -------------------------------------------------------------
-# Only answer requests addressed to this machine by name. Stops DNS rebinding,
-# where a website points its own domain at 127.0.0.1 to read local servers.
+# The server only listens on 127.0.0.1, but other websites open in your browser
+# can still send requests to it. Three rules stop them doing harm:
+
+# 1. Only answer requests addressed to this machine by name. Stops DNS rebinding,
+#    where a website points its own domain at 127.0.0.1 to read local servers.
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=LOCAL_HOSTS)
 
 
 @app.middleware("http")
-async def same_origin_writes(request: Request, call_next):
-    """Refuse changes (POST/PUT/DELETE) sent by other websites in your browser."""
+async def guard(request: Request, call_next):
+    # 2. Refuse changes (anything but GET) sent from another website.
     if request.method not in ("GET", "HEAD", "OPTIONS"):
         origin = request.headers.get("origin")
-        if origin and origin not in OWN_ORIGINS:
+        site = request.headers.get("sec-fetch-site")
+        if (origin and origin not in OWN_ORIGINS) or site in ("cross-site", "same-site"):
             return JSONResponse({"detail": "cross-origin request refused"}, status_code=403)
-    return await call_next(request)
+    response = await call_next(request)
+    # 3. Never be shown inside another website's frame (stops click-jacking the
+    #    tick buttons), and don't let the browser guess file types.
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["Referrer-Policy"] = "no-referrer"
+    return response
+
+
+# The app's own pages may only load scripts, styles and fonts from this server.
+PAGE_POLICY = ("default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; "
+               "object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
 
 
 # ---- database and errors --------------------------------------------------
@@ -107,7 +122,7 @@ def page():
     index = os.path.join(DIST, "index.html")
     if not os.path.exists(index):
         raise HTTPException(404, "front end not built: run `npm ci && npm run build` in frontend/")
-    return FileResponse(index, headers={"Cache-Control": "no-cache"})
+    return FileResponse(index, headers={"Cache-Control": "no-cache", "Content-Security-Policy": PAGE_POLICY})
 
 
 os.makedirs(os.path.join(DIST, "assets"), exist_ok=True)    # so this works before the first build
