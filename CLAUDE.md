@@ -35,3 +35,16 @@ Rules:
 4. Use relative paths in committed files; generate absolute ones at install time.
 5. If anything personal is ever pushed, stop and tell the owner: it needs a history
    rewrite + force push, not just a follow-up commit.
+
+## Workflow: one branch and pull request per request
+
+The owner reviews code in pull requests, so `main` only changes through merged PRs.
+
+1. Start each new request on a fresh branch from an up-to-date `main`
+   (`git switch main && git pull && git switch -c <short-topic>`).
+2. Small commits, one logical change each, docs updated in the same branch.
+3. Run the `pre-push` skill, then push the branch and open a PR with `gh pr create`:
+   what changed, what to look at when reviewing, how to try it.
+4. Never push to `main` and never merge a PR; the owner merges after review.
+   Follow-up changes for an open PR go on its branch.
+5. Screenshots stay local (`.screenshots/`): never attach them to a PR.

@@ -1,6 +1,6 @@
 ---
 name: pre-push
-description: Checklist to run before every git push in jeryl-os. Checks that README.md, CLAUDE.md and the skill docs still match the code, fixes stale docs in their own commit, re-checks privacy, then asks the owner before pushing. Use whenever you are about to push, the user asks to push, or asks whether the docs are up to date.
+description: Checklist to run before every git push in jeryl-os. Checks that README.md, CLAUDE.md and the skill docs still match the code, fixes stale docs in their own commit, re-checks privacy, then pushes the branch and opens a pull request for review. Use whenever you are about to push, the user asks to push, or asks whether the docs are up to date.
 ---
 
 # Before pushing
@@ -12,7 +12,7 @@ become visible. Do every step before running `git push`.
 
 ```bash
 git fetch -q && git log --oneline origin/main..HEAD
-git diff --stat origin/main..HEAD
+git diff --stat origin/main...HEAD
 ```
 
 Note every behaviour change in these commits: new or removed routes, files, tables,
@@ -56,8 +56,10 @@ Docs must not contain the owner's real app names, usage numbers, dates of activi
 device IDs, email or absolute home paths. Example data is made up. The pre-push hook
 re-scans every outgoing commit, but check your own doc edits too.
 
-## 6. Ask, then push
+## 6. Push the branch and open a PR
 
-Show the owner the outgoing commit list (step 1 plus any doc commit) and a one-line
-summary of what the docs check found and fixed. Push only after they say so. Then
-update the "not pushed yet" notes in CLAUDE.local.md.
+Work happens on a branch, one per request (see "Workflow" in CLAUDE.md). Push that
+branch and open a pull request against `main` with `gh pr create`: what changed,
+what to look at when reviewing, and how to try it. Mention what the docs check
+found and fixed. Never push to `main` or merge; the owner reviews and merges.
+Then update the open-PR notes in CLAUDE.local.md.
