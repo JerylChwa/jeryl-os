@@ -333,6 +333,9 @@ frontend/                 new React + TypeScript front end (Vite), served at /ne
   src/components/         page frame and small shared components
   src/lib/                formatting, light/dark, pen-note rules
   src/progress/           progress section: month calendar, year grid, hit rates
+  src/week/               week board: doom highlighter, auto readouts, tick circles
+  src/night/              last night strip
+  src/pages/              home and details pages
 static/                   shared CSS and self-hosted fonts
 dashboard.sh              refresh data, then open the page
 habits.json               slept-early cutoff
