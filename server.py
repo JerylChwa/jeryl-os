@@ -7,7 +7,7 @@ import datetime as dt, os, sqlite3, subprocess, sys, threading, time
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -39,8 +39,11 @@ async def same_origin_writes(request: Request, call_next):
     return await call_next(request)
 
 
-# Fonts and other static assets used by the page.
-app.mount("/static", StaticFiles(directory=os.path.join(HERE, "static")), name="static")
+# The front end (React, frontend/) is built to frontend/dist: index.html plus
+# hashed scripts, styles and fonts under assets/.
+DIST = os.path.join(HERE, "frontend", "dist")
+os.makedirs(os.path.join(DIST, "assets"), exist_ok=True)   # so the mount works before the first build
+app.mount("/assets", StaticFiles(directory=os.path.join(DIST, "assets")), name="assets")
 
 
 def db():
@@ -72,38 +75,14 @@ def iso_date(v, name):
         raise HTTPException(400, f"{name} must be YYYY-MM-DD")
 
 
-WEB = os.path.join(HERE, "web")
-
-
-@app.get("/", response_class=HTMLResponse, include_in_schema=False)
-def board_page():
-    """Main page: this week's habits and doom scrolling."""
-    p = os.path.join(WEB, "index.html")
-    return open(p if os.path.exists(p) else os.path.join(WEB, "details.html")).read()
-
-
-@app.get("/details", response_class=HTMLResponse, include_in_schema=False)
-def details_page():
-    """Phone details: last night, when you doom scroll, daily chart, apps, months."""
-    return open(os.path.join(WEB, "details.html")).read()
-
-
-# ---- new front end (React, frontend/): built to frontend/dist, served at /next ----
-DIST = os.path.join(HERE, "frontend", "dist")
-
-
-@app.get("/next", include_in_schema=False)
-@app.get("/next/{path:path}", include_in_schema=False)
-def next_app(path: str = ""):
-    """Built files as they are; any other path is a page of the app, so it gets
-    index.html and the app's router picks the page."""
-    f = os.path.normpath(os.path.join(DIST, path))
-    if path and f.startswith(DIST + os.sep) and os.path.isfile(f):
-        return FileResponse(f)
+@app.get("/", include_in_schema=False)
+@app.get("/details", include_in_schema=False)
+def page():
+    """Both pages are the same app; its router picks the page from the path."""
     index = os.path.join(DIST, "index.html")
     if not os.path.exists(index):
-        raise HTTPException(404, "front end not built: run `npm run build` in frontend/")
-    return FileResponse(index)
+        raise HTTPException(404, "front end not built: run `npm ci && npm run build` in frontend/")
+    return FileResponse(index, headers={"Cache-Control": "no-cache"})
 
 
 @app.get("/api/summary")

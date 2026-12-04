@@ -9,7 +9,6 @@ const SERVER = "http://127.0.0.1:8765";
 
 export default defineConfig({
   plugins: [react()],
-  base: "/next/",
   server: {
     proxy: {
       "/api": { target: SERVER, changeOrigin: true, headers: { origin: SERVER } },
