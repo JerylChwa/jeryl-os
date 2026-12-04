@@ -20,6 +20,18 @@ LOG="$REPO/logs/fetch.log"
 DOMAIN="gui/$(id -u)"
 FETCH_HOUR="${FETCH_HOUR:-12}"   # daily safety-net run; if asleep, runs on next wake
 
+# (Re)load an agent. Right after bootout, launchd can briefly refuse the
+# bootstrap ("Input/output error"), so try a few times.
+reload() {
+  launchctl bootout "$DOMAIN/$1" 2>/dev/null || true
+  for _ in 1 2 3 4 5; do
+    launchctl bootstrap "$DOMAIN" "$2" 2>/dev/null && return 0
+    sleep 1
+  done
+  echo "Could not load $1; try: launchctl bootstrap $DOMAIN $2" >&2
+  return 1
+}
+
 if [[ "${1:-}" == "uninstall" ]]; then
   for l in "$LABEL" "$SERVER_LABEL"; do launchctl bootout "$DOMAIN/$l" 2>/dev/null || true; done
   rm -f "$PLIST" "$SERVER_PLIST"
@@ -59,8 +71,7 @@ EOF
 plutil -lint "$PLIST" >/dev/null
 
 # 3. (Re)load it.
-launchctl bootout "$DOMAIN/$LABEL" 2>/dev/null || true
-launchctl bootstrap "$DOMAIN" "$PLIST"
+reload "$LABEL" "$PLIST"
 echo "Loaded $LABEL: fetches daily at $FETCH_HOUR:00, log at $LOG"
 
 # 4. Python environment for the server.
@@ -77,7 +88,8 @@ else
   echo "npm not found: install Node.js 22+, then run 'npm ci && npm run build' in frontend/"
 fi
 
-# 5. Server agent: always running, restarted if it exits.
+# 5. Server agent: always running, restarted if it exits. Standard priority, not
+#    Background: macOS throttles Background jobs, which made every page 3-5x slower.
 cat > "$SERVER_PLIST" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -90,13 +102,12 @@ cat > "$SERVER_PLIST" <<EOF
   <key>RunAtLoad</key>        <true/>
   <key>KeepAlive</key>        <true/>
   <key>ThrottleInterval</key> <integer>10</integer>
-  <key>ProcessType</key>      <string>Background</string>
+  <key>ProcessType</key>      <string>Standard</string>
   <key>StandardOutPath</key>  <string>$REPO/logs/server.log</string>
   <key>StandardErrorPath</key><string>$REPO/logs/server.log</string>
 </dict>
 </plist>
 EOF
 plutil -lint "$SERVER_PLIST" >/dev/null
-launchctl bootout "$DOMAIN/$SERVER_LABEL" 2>/dev/null || true
-launchctl bootstrap "$DOMAIN" "$SERVER_PLIST"
+reload "$SERVER_LABEL" "$SERVER_PLIST"
 echo "Loaded $SERVER_LABEL: http://127.0.0.1:8765, log at $REPO/logs/server.log"
