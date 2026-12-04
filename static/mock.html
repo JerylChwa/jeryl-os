@@ -7,7 +7,7 @@
 <!--
   DESIGN MOCK, not the app. Every number on this page is made up.
   Direction: a quiet paper page (one ink colour, lots of space) with a few
-  hand-made objects on it: sticky notes and ballpoint notes in the margin. "lights off" swaps the paper for the After Hours night palette.
+  hand-made touches: ballpoint notes in the margin. "lights off" swaps the paper for the After Hours night palette.
 -->
 <style>
 @font-face{font-family:"Hanken Grotesk";src:url(fonts/hanken-grotesk.woff2) format("woff2");font-weight:100 900;font-display:swap}
@@ -26,9 +26,6 @@
   --leaf:#2F9E6E;         /* done; the only "data" colour besides doom */
   --highlighter:#F7C64A;  /* doom scrolling, like a highlighter pen */
   --pen:#2546D6;          /* ballpoint notes in the margin */
-  --note-yellow:#FCEFA4;--note-pink:#F8D3DF;--note-blue:#D2E3FA;
-  --note-green:#D3EFDC;--note-lilac:#E4DAF6;--note-peach:#FBDCC3;
-  --shadow:0 10px 18px -10px rgba(20,20,40,.35);
 
   --serif:"Instrument Serif",Georgia,serif;
   --sans:"Hanken Grotesk",system-ui,sans-serif;
@@ -39,9 +36,6 @@
 body.dark{
   --paper:#1C2140;--ink:#E6E8F2;--pencil:#8A90B0;--rule:#2A3058;--tile:#262C52;
   --leaf:#7FC8A9;--highlighter:#F2A541;--pen:#9DB8D9;
-  --note-yellow:#4A4630;--note-pink:#4A3244;--note-blue:#2E3E62;
-  --note-green:#2D4A44;--note-lilac:#3C3462;--note-peach:#4E3A34;
-  --shadow:0 10px 18px -10px rgba(0,0,0,.6);
 }
 
 *{box-sizing:border-box}
@@ -113,17 +107,13 @@ h2{font:italic 400 40px/1 var(--serif);letter-spacing:-.01em;margin:0}
 .year i{aspect-ratio:1;border-radius:2px;background:var(--tile)}
 .months{display:grid;grid-template-columns:repeat(12,1fr);font-size:12px;color:var(--pencil);margin-bottom:6px}
 
-/* ---------- sticky notes ---------- */
-.notes{display:grid;grid-template-columns:repeat(6,1fr);gap:18px;margin-top:40px}
-.note{position:relative;padding:22px 14px 40px;min-height:150px;box-shadow:var(--shadow);
-  font-family:var(--hand);color:var(--ink);transition:transform .2s}
-.note:hover{transform:rotate(0) translateY(-4px)!important}
-.note::before{content:"";position:absolute;top:-9px;left:50%;width:56px;height:18px;margin-left:-28px;
-  background:var(--paper);opacity:.55;transform:rotate(-3deg)}
-.note h3{font:700 26px/1 var(--hand);margin:0 0 8px}
-.note p{margin:0;font-size:20px;line-height:1.1}
-.note .big{font-size:34px;font-weight:700;color:var(--pen);display:block;margin:6px 0 2px}
-.note small{position:absolute;bottom:10px;right:12px;font-size:17px;color:var(--pencil)}
+/* ---------- hit rate per habit: a plain row of figures ---------- */
+.rates{display:grid;grid-template-columns:repeat(6,1fr);gap:28px;margin-top:32px}
+.rate h3{font:600 14px/1.2 var(--sans);margin:0}
+.rate .big{display:block;font:italic 400 44px/1 var(--serif);margin:10px 0 2px}
+.rate p{margin:0;font-size:13px;color:var(--pencil)}
+.rate .bar{height:3px;border-radius:2px;background:var(--tile);margin-top:12px;overflow:hidden}
+.rate .bar i{display:block;height:100%;background:var(--leaf)}
 
 /* ---------- week table ---------- */
 .week{width:100%;border-collapse:separate;border-spacing:6px 0;table-layout:fixed;margin-left:-6px;width:calc(100% + 12px)}
@@ -162,12 +152,8 @@ h2{font:italic 400 40px/1 var(--serif);letter-spacing:-.01em;margin:0}
 footer{margin-top:96px;padding-top:20px;border-top:1px solid var(--rule);display:flex;justify-content:space-between;
   font-size:13px;color:var(--pencil)}
 
-/* boring mode: no notes at an angle, no pen, no handwriting */
+/* boring mode: no pen notes in the margin */
 body.boring .pen{display:none}
-body.boring .note{transform:none!important;font-family:var(--sans);box-shadow:none;border:1px solid var(--rule);background:none!important}
-body.boring .note::before{display:none}
-body.boring .note h3,body.boring .note p,body.boring .note small{font-family:var(--sans);font-size:15px}
-body.boring .note .big{font-family:var(--sans);font-size:24px}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -198,7 +184,7 @@ body.boring .note .big{font-family:var(--sans);font-size:24px}
         <span class="legend">less <i style="background:var(--tile)"></i><i class="l1"></i><i class="l2"></i><i class="l3"></i><i class="l4"></i> more</span></div>
       <span class="pen" style="left:calc(100% + 18px);top:170px;transform:rotate(-4deg)">← best week so far</span>
     </div>
-    <div class="notes" id="notes"></div>
+    <div class="rates" id="rates"></div>
   </section>
 
   <!-- ===== this week ===== -->
@@ -226,12 +212,12 @@ body.boring .note .big{font-family:var(--sans);font-size:24px}
 <script>
 // ---------- made-up data (this repo is public) ----------
 const HABITS = [
-  { id: "slept", label: "Slept early", perWeek: 7, note: "note-blue" },
-  { id: "coding", label: "Coding", perWeek: 7, note: "note-yellow" },
-  { id: "read", label: "Read", perWeek: 7, note: "note-pink" },
-  { id: "leetcode", label: "LeetCode", perWeek: 4, note: "note-green" },
-  { id: "gym", label: "Gym", perWeek: 4, note: "note-peach" },
-  { id: "run", label: "Run", perWeek: 1, note: "note-lilac" },
+  { id: "slept", label: "Slept early", perWeek: 7 },
+  { id: "coding", label: "Coding", perWeek: 7 },
+  { id: "read", label: "Read", perWeek: 7 },
+  { id: "leetcode", label: "LeetCode", perWeek: 4 },
+  { id: "gym", label: "Gym", perWeek: 4 },
+  { id: "run", label: "Run", perWeek: 1 },
 ];
 
 // small seeded random, so the mock looks the same on every reload
@@ -288,14 +274,13 @@ function showProgress(view) {
 document.querySelectorAll(".seg button").forEach(b => b.onclick = () => showProgress(b.dataset.v));
 showProgress("month");
 
-// ---------- sticky notes: one per habit ----------
-document.getElementById("notes").innerHTML = HABITS.map((h, i) => {
+// ---------- hit rate per habit ----------
+document.getElementById("rates").innerHTML = HABITS.map(h => {
   const hits = days.filter(d => d.done[h.id]).length;
-  const [n, of] = h.perWeek === 7 ? [hits, "of 30 days"] : [Math.min(4, Math.round(hits / h.perWeek)), "of 4 weeks"];
-  const tilt = [-2.5, 1.5, -1, 2, -1.8, 1][i];
-  return `<div class="note" style="background:var(--${h.note});transform:rotate(${tilt}deg)">
-    <h3>${h.label}</h3><span class="big">${n}</span><p>${of}</p>
-    <small>${h.perWeek === 7 ? "every day" : h.perWeek + "× a week"}</small></div>`;
+  const [n, of] = h.perWeek === 7 ? [hits, 30] : [Math.min(4, Math.round(hits / h.perWeek)), 4];
+  return `<div class="rate"><h3>${h.label}</h3><span class="big">${n}</span>
+    <p>of ${of} ${h.perWeek === 7 ? "days" : "weeks on target"}</p>
+    <div class="bar"><i style="width:${Math.round(100 * n / of)}%"></i></div></div>`;
 }).join("");
 
 // ---------- this week ----------
