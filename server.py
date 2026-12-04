@@ -7,7 +7,7 @@ import datetime as dt, os, sqlite3, subprocess, sys, threading, time
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
-from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -86,6 +86,24 @@ def board_page():
 def details_page():
     """Phone details: last night, when you doom scroll, daily chart, apps, months."""
     return open(os.path.join(WEB, "details.html")).read()
+
+
+# ---- new front end (React, frontend/): built to frontend/dist, served at /next ----
+DIST = os.path.join(HERE, "frontend", "dist")
+
+
+@app.get("/next", include_in_schema=False)
+@app.get("/next/{path:path}", include_in_schema=False)
+def next_app(path: str = ""):
+    """Built files as they are; any other path is a page of the app, so it gets
+    index.html and the app's router picks the page."""
+    f = os.path.normpath(os.path.join(DIST, path))
+    if path and f.startswith(DIST + os.sep) and os.path.isfile(f):
+        return FileResponse(f)
+    index = os.path.join(DIST, "index.html")
+    if not os.path.exists(index):
+        raise HTTPException(404, "front end not built: run `npm run build` in frontend/")
+    return FileResponse(index)
 
 
 @app.get("/api/summary")
