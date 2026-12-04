@@ -1,0 +1,50 @@
+.nav { display: inline-flex; gap: 10px; align-items: center; font-size: 14px; color: var(--pencil); }
+.summary { color: var(--pencil); margin: 0 0 18px; font-size: var(--s-md); }
+.summary b { color: var(--ink); font-weight: 600; }
+.hint { color: var(--pencil); font-size: var(--s-sm); margin: 18px 0 0; }
+
+.board { border-collapse: separate; border-spacing: 6px 0; table-layout: fixed; margin-left: -6px; width: calc(100% + 12px); }
+.labelCol { width: 210px; }
+.weekCol { width: 80px; }
+.board th, .board td { padding: 0; text-align: center; font-weight: 400; }
+.board thead th { font-size: var(--s-sm); color: var(--pencil); padding-bottom: 8px; }
+.board thead th b { color: var(--ink); font-weight: 600; margin-left: 3px; }
+.board thead th.today b { color: var(--pen); }
+.board tbody th { text-align: left; font-size: var(--s-md); font-weight: 600; padding-right: 10px; white-space: nowrap; }
+.board tbody th small { display: block; font-weight: 400; font-size: var(--s-xs); color: var(--pencil); }
+.board tbody tr > * { height: 46px; border-top: 1px solid var(--rule); }
+.board tbody tr.sub > * { height: 30px; border-top: 0; }
+.board tr.sub th { font-weight: 400; font-size: var(--s-sm); color: var(--pencil); padding-left: 14px; }
+.board td.today { background: color-mix(in srgb, var(--pen) 5%, transparent); }
+.habit { position: relative; }
+.wk { text-align: right !important; font-size: 14px; font-weight: 600 !important; }
+.hit { color: var(--leaf); }
+.warn { color: var(--danger) !important; }
+
+.auto {
+  font: 500 10px/1 var(--sans); border: 1px solid var(--rule); border-radius: 99px;
+  padding: 2px 6px; color: var(--pencil); margin-left: 6px; vertical-align: 2px;
+}
+
+/* doom: a highlighter mark, --a is its strength */
+.hl {
+  display: inline-block; padding: 3px 7px; border-radius: 3px; font-size: var(--s-sm); font-weight: 600;
+  background: color-mix(in srgb, var(--highlighter) var(--a), transparent);
+}
+
+/* automatic habits: a readout, never a circle, so nothing looks clickable */
+.readout { font-size: 11px; color: var(--pencil); line-height: 1.1; cursor: default; }
+.readout b { display: block; font-size: 15px; font-weight: 500; }
+.readout small { display: block; max-width: 90px; margin: 0 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.yes { color: var(--leaf); }
+.faint { opacity: 0.6; }
+
+/* habits you tick */
+.tick {
+  width: 26px; height: 26px; border-radius: 50%; border: 1.5px solid var(--rule); background: none;
+  cursor: pointer; color: var(--paper); font-size: var(--s-sm); display: inline-grid; place-items: center; padding: 0;
+}
+.tick:hover { border-color: var(--pencil); }
+.on { background: var(--leaf); border-color: var(--leaf); }
+.missed { border-style: dashed; }
+.future { opacity: 0.35; cursor: default; }
