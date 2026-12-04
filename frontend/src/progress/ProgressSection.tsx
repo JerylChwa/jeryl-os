@@ -2,9 +2,9 @@
 // with each habit's hit rate underneath. Hover a day for what was done.
 import { useState } from "react";
 import { useHistory } from "../api/hooks";
-import type { HistoryDay } from "../api/types";
 import { Section, Segmented } from "../components/ui";
 import { level } from "../lib/progress";
+import type { Hover } from "./day";
 import { DayCard } from "./DayCard";
 import { HitRates } from "./HitRates";
 import { MonthCalendar } from "./MonthCalendar";
@@ -18,8 +18,6 @@ function initialView(): View {
   const v = new URLSearchParams(location.search).get("progress") ?? localStorage.getItem("pview");
   return v === "year" ? "year" : "month";
 }
-
-export interface Hover { day: HistoryDay; anchor: DOMRect }
 
 export function ProgressSection() {
   const [view, setView] = useState<View>(initialView);

@@ -3,16 +3,11 @@
 import type { HistoryDay } from "../api/types";
 import { PenNote } from "../components/ui";
 import { dayOfMonth, weekdayIndex } from "../lib/format";
-import { bestWeek, dotState, level, toWeeks } from "../lib/progress";
-import type { Hover } from "./ProgressSection";
+import { bestWeek, dotState, toWeeks } from "../lib/progress";
+import { levelClass, type Hover } from "./day";
 import s from "./Progress.module.css";
 
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
-
-export function levelClass(day: HistoryDay): string {
-  const l = level(day);
-  return l === null ? s.none : s[`l${l}`];
-}
 
 export function MonthCalendar({ days, order, onHover }: {
   days: HistoryDay[];

@@ -17,9 +17,9 @@
 .board tr.sub th { font-weight: 400; font-size: var(--s-sm); color: var(--pencil); padding-left: 14px; }
 .board td.today { background: color-mix(in srgb, var(--pen) 5%, transparent); }
 .habit { position: relative; }
-.wk { text-align: right !important; font-size: 14px; font-weight: 600 !important; }
+.board td.wk { text-align: right; font-size: 14px; font-weight: 600; }
 .hit { color: var(--leaf); }
-.warn { color: var(--danger) !important; }
+.board small .warn, .warn { color: var(--danger); }
 
 .auto {
   font: 500 10px/1 var(--sans); border: 1px solid var(--rule); border-radius: 99px;
