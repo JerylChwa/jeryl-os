@@ -1,0 +1,378 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>jeryl-os · design mock</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<!--
+  DESIGN MOCK, not the app. Every number on this page is made up.
+  Direction: a quiet paper page (one ink colour, lots of space) with a few
+  hand-made objects on it: a strip of washi tape, sticky notes, ballpoint notes
+  in the margin. "lights off" swaps the paper for the After Hours night palette.
+-->
+<style>
+@font-face{font-family:"Hanken Grotesk";src:url(fonts/hanken-grotesk.woff2) format("woff2");font-weight:100 900;font-display:swap}
+@font-face{font-family:"Instrument Serif";src:url(fonts/instrument-serif.woff2) format("woff2");font-display:swap}
+@font-face{font-family:"Instrument Serif";src:url(fonts/instrument-serif-italic.woff2) format("woff2");font-style:italic;font-display:swap}
+@font-face{font-family:"Caveat";src:url(fonts/caveat.woff2) format("woff2");font-weight:400 700;font-display:swap}
+
+/* ---------- tokens ---------- */
+:root{
+  /* paper (default) */
+  --paper:#FFFFFF;
+  --ink:#17181E;          /* text */
+  --pencil:#6E717E;       /* secondary text */
+  --rule:#E6E6EA;         /* hairlines, card borders */
+  --tile:#EFEFF2;         /* empty grid cells, tracks */
+  --leaf:#2F9E6E;         /* done; the only "data" colour besides doom */
+  --highlighter:#F7C64A;  /* doom scrolling, like a highlighter pen */
+  --pen:#2546D6;          /* ballpoint notes in the margin */
+  --tape:#F6DF7E;
+  --note-yellow:#FCEFA4;--note-pink:#F8D3DF;--note-blue:#D2E3FA;
+  --note-green:#D3EFDC;--note-lilac:#E4DAF6;--note-peach:#FBDCC3;
+  --shadow:0 10px 18px -10px rgba(20,20,40,.35);
+
+  --serif:"Instrument Serif",Georgia,serif;
+  --sans:"Hanken Grotesk",system-ui,sans-serif;
+  --hand:"Caveat",cursive;
+  --mono:ui-monospace,"SF Mono",Menlo,monospace;
+}
+/* lights off: the After Hours palette */
+body.dark{
+  --paper:#1C2140;--ink:#E6E8F2;--pencil:#8A90B0;--rule:#2A3058;--tile:#262C52;
+  --leaf:#7FC8A9;--highlighter:#F2A541;--pen:#9DB8D9;--tape:#B8923F;
+  --note-yellow:#4A4630;--note-pink:#4A3244;--note-blue:#2E3E62;
+  --note-green:#2D4A44;--note-lilac:#3C3462;--note-peach:#4E3A34;
+  --shadow:0 10px 18px -10px rgba(0,0,0,.6);
+}
+
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.55 var(--sans);
+  font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased;transition:background .4s,color .4s}
+.page{max-width:960px;margin:0 auto;padding:0 32px 120px;position:relative}
+a,.link{color:inherit;text-decoration:underline;text-decoration-color:var(--rule);text-underline-offset:4px;
+  background:none;border:0;padding:0;font:inherit;cursor:pointer}
+a:hover,.link:hover{text-decoration-color:currentColor}
+:focus-visible{outline:2px solid var(--pen);outline-offset:3px;border-radius:4px}
+.muted{color:var(--pencil)}
+
+/* section titles: lowercase italic serif, full stop included */
+h2{font:italic 400 40px/1 var(--serif);letter-spacing:-.01em;margin:0}
+.section{margin-top:96px}
+.section-head{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:20px}
+
+/* ---------- washi tape marquee ---------- */
+.tape{position:relative;margin:28px -40px 0;transform:rotate(-1.2deg);background:var(--tape);
+  overflow:hidden;white-space:nowrap;padding:8px 0;opacity:.95}
+.tape::before,.tape::after{content:"";position:absolute;top:0;bottom:0;width:10px;background:
+  repeating-linear-gradient(0deg,transparent 0 4px,var(--paper) 4px 6px);opacity:.6}
+.tape::before{left:0}.tape::after{right:0}
+.tape-track{display:inline-block;font:600 24px/1 var(--hand);color:var(--ink);animation:scroll 60s linear infinite}
+.tape-track span{margin:0 22px}
+@keyframes scroll{to{transform:translateX(-50%)}}
+
+/* ---------- header ---------- */
+.top{display:flex;justify-content:space-between;align-items:flex-start;margin-top:56px}
+.brand b{display:block;font:400 30px/1 var(--serif)}
+.brand small{color:var(--pencil);font-size:14px}
+.switches{display:flex;gap:20px;align-items:center;font-size:14px;color:var(--pencil);position:relative}
+.switch{display:inline-flex;align-items:center;gap:8px;cursor:pointer;background:none;border:0;color:inherit;font:inherit}
+.switch i{width:34px;height:20px;border-radius:10px;background:var(--tile);position:relative;transition:background .2s}
+.switch i::after{content:"";position:absolute;top:3px;left:3px;width:14px;height:14px;border-radius:50%;
+  background:var(--paper);box-shadow:0 1px 2px rgba(0,0,0,.25);transition:transform .2s}
+.switch[aria-pressed="true"] i{background:var(--ink)}
+.switch[aria-pressed="true"] i::after{transform:translateX(14px)}
+
+/* ---------- ballpoint notes in the margin ---------- */
+.pen{position:absolute;font:500 22px/1.1 var(--hand);color:var(--pen);white-space:nowrap;pointer-events:none}
+
+/* ---------- intro ---------- */
+.lead{margin-top:48px;font-size:19px;max-width:40em}
+.lead em{font:italic 400 23px var(--serif)}
+.status{display:flex;gap:18px;align-items:center;margin-top:18px;font-size:14px;color:var(--pencil)}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--leaf);display:inline-block;margin-right:6px;
+  box-shadow:0 0 0 0 var(--leaf);animation:pulse 2.4s infinite}
+@keyframes pulse{70%{box-shadow:0 0 0 6px transparent}}
+
+/* ---------- progress card ---------- */
+.seg{display:inline-flex;gap:2px;padding:3px;border:1px solid var(--rule);border-radius:999px;font-size:14px}
+.seg button{border:0;background:none;color:var(--pencil);padding:4px 12px;border-radius:999px;cursor:pointer;font:inherit}
+.seg button[aria-pressed="true"]{background:var(--ink);color:var(--paper)}
+.card{border:1px solid var(--rule);border-radius:14px;padding:22px 22px 16px;position:relative}
+.card-foot{display:flex;justify-content:space-between;align-items:center;margin-top:16px;padding-top:14px;
+  border-top:1px dashed var(--rule);font-size:14px;color:var(--pencil)}
+.card-foot b{color:var(--ink);font-weight:600}
+.legend{display:flex;gap:3px;align-items:center}
+.legend i{width:11px;height:11px;border-radius:3px;display:inline-block}
+
+.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:8px}
+.cal .wd{font-size:12px;color:var(--pencil);text-align:center}
+.day{height:82px;border-radius:8px;padding:8px 10px;display:flex;flex-direction:column;justify-content:space-between;
+  background:var(--tile);font-size:13px;position:relative;transition:transform .15s}
+.day:hover{transform:translateY(-2px)}
+.day .n{align-self:flex-end;font-weight:600}
+.day.empty{visibility:hidden}
+.dots{display:flex;gap:3px}
+.dots i{width:7px;height:7px;border-radius:50%;background:currentColor}
+.dots i.miss{background:none;border:1.5px solid currentColor;opacity:.7}
+.dots i.rest{opacity:.2}
+.l1{background:color-mix(in srgb,var(--leaf) 22%,var(--tile))}
+.l2{background:color-mix(in srgb,var(--leaf) 45%,var(--tile))}
+.l3{background:color-mix(in srgb,var(--leaf) 70%,var(--tile));color:var(--paper)}
+.l4{background:var(--leaf);color:var(--paper)}
+.year{display:grid;grid-template-columns:repeat(53,1fr);grid-auto-flow:column;grid-template-rows:repeat(7,auto);gap:3px}
+.year i{aspect-ratio:1;border-radius:2px;background:var(--tile)}
+.months{display:grid;grid-template-columns:repeat(12,1fr);font-size:12px;color:var(--pencil);margin-bottom:6px}
+
+/* ---------- sticky notes ---------- */
+.notes{display:grid;grid-template-columns:repeat(6,1fr);gap:18px;margin-top:40px}
+.note{position:relative;padding:22px 14px 40px;min-height:150px;box-shadow:var(--shadow);
+  font-family:var(--hand);color:var(--ink);transition:transform .2s}
+.note:hover{transform:rotate(0) translateY(-4px)!important}
+.note::before{content:"";position:absolute;top:-9px;left:50%;width:56px;height:18px;margin-left:-28px;
+  background:var(--paper);opacity:.55;transform:rotate(-3deg)}
+.note h3{font:700 26px/1 var(--hand);margin:0 0 8px}
+.note p{margin:0;font-size:20px;line-height:1.1}
+.note .big{font-size:34px;font-weight:700;color:var(--pen);display:block;margin:6px 0 2px}
+.note small{position:absolute;bottom:10px;right:12px;font-size:17px;color:var(--pencil)}
+
+/* ---------- week table ---------- */
+.week{width:100%;border-collapse:separate;border-spacing:6px 0;table-layout:fixed;margin-left:-6px;width:calc(100% + 12px)}
+.week col.lab{width:200px}.week col.wk{width:80px}
+.week th,.week td{padding:0;text-align:center;font-weight:400}
+.week thead th{font-size:13px;color:var(--pencil);padding-bottom:8px}
+.week thead th b{color:var(--ink);font-weight:600;margin-left:3px}
+.week thead th.today b{color:var(--pen)}
+.week tbody th{text-align:left;font-size:15px;font-weight:600;padding-right:10px;white-space:nowrap}
+.week tbody th small{display:block;font-weight:400;font-size:12px;color:var(--pencil)}
+.week tbody tr>*{height:46px;border-top:1px solid var(--rule)}
+.week tbody tr.sub>*{height:30px;border-top:0}
+.week tr.sub th{font-weight:400;font-size:13px;color:var(--pencil);padding-left:14px}
+.week td.wk{text-align:right;font-size:14px;font-weight:600}
+.week td.today{background:color-mix(in srgb,var(--pen) 5%,transparent)}
+.hl{display:inline-block;padding:3px 7px;border-radius:3px;font-size:13px;font-weight:600;
+  background:color-mix(in srgb,var(--highlighter) var(--a),transparent)}
+.tick{width:26px;height:26px;border-radius:50%;border:1.5px solid var(--rule);background:none;cursor:pointer;
+  color:var(--paper);font-size:13px;display:inline-grid;place-items:center}
+.tick:hover{border-color:var(--pencil)}
+.tick.on{background:var(--leaf);border-color:var(--leaf)}
+.tick.missed{border-style:dashed}
+.tick.future{opacity:.35;cursor:default}
+.read{font-size:11px;color:var(--pencil);line-height:1.1}
+.read b{display:block;font-size:15px;font-weight:500}
+.read b.y{color:var(--leaf)}
+.auto{font:500 10px/1 var(--sans);border:1px solid var(--rule);border-radius:99px;padding:2px 6px;
+  color:var(--pencil);margin-left:6px;vertical-align:2px}
+
+/* ---------- last night strip ---------- */
+.night{position:relative;height:44px;border-radius:8px;background:var(--tile);overflow:hidden;margin-top:14px}
+.night i{position:absolute;top:0;bottom:0;background:var(--highlighter)}
+.night .down{position:absolute;top:-6px;bottom:-6px;width:2px;background:var(--pen)}
+.hours{display:flex;justify-content:space-between;font-size:12px;color:var(--pencil);margin-top:6px}
+
+footer{margin-top:96px;padding-top:20px;border-top:1px solid var(--rule);display:flex;justify-content:space-between;
+  font-size:13px;color:var(--pencil)}
+
+/* boring mode: no tape, no notes at an angle, no pen, no handwriting */
+body.boring .tape,body.boring .pen{display:none}
+body.boring .note{transform:none!important;font-family:var(--sans);box-shadow:none;border:1px solid var(--rule);background:none!important}
+body.boring .note::before{display:none}
+body.boring .note h3,body.boring .note p,body.boring .note small{font-family:var(--sans);font-size:15px}
+body.boring .note .big{font-family:var(--sans);font-size:24px}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<div class="tape" aria-hidden="true"><div class="tape-track" id="tape"></div></div>
+
+<div class="page">
+  <header class="top">
+    <div class="brand"><b>jeryl-os</b><small>a habit tracker that tells on me</small></div>
+    <div class="switches">
+      <button class="switch" id="boring" aria-pressed="false">boring mode <i></i></button>
+      <button class="switch" id="lights" aria-pressed="false">lights off <i></i></button>
+      <span class="pen" style="right:-8px;top:34px;transform:rotate(-3deg)">it's 2am, isn't it? ↑</span>
+    </div>
+  </header>
+
+  <p class="lead"><em>Trying to put the phone down before midnight.</em>
+    This page reads my doom scrolling off my iPhone, checks GitHub for pushes, and keeps score of everything else.</p>
+  <div class="status"><span><span class="dot"></span>data up to Fri 4 Dec, 13:42</span>
+    <button class="link">refresh</button><button class="link">edit habits</button><a href="#">phone details</a></div>
+
+  <!-- ===== progress ===== -->
+  <section class="section">
+    <div class="section-head"><h2>progress.</h2>
+      <div class="seg"><button aria-pressed="true" data-v="month">past month</button><button aria-pressed="false" data-v="year">past year</button></div></div>
+    <div class="card">
+      <div id="grid"></div>
+      <div class="card-foot"><span>every daily habit done on <b>6 of 30</b> days</span>
+        <span class="legend">less <i style="background:var(--tile)"></i><i class="l1"></i><i class="l2"></i><i class="l3"></i><i class="l4"></i> more</span></div>
+      <span class="pen" style="left:calc(100% + 18px);top:170px;transform:rotate(-4deg)">← best week so far</span>
+    </div>
+    <div class="notes" id="notes"></div>
+  </section>
+
+  <!-- ===== this week ===== -->
+  <section class="section">
+    <div class="section-head"><h2>this week.</h2>
+      <span class="muted" style="font-size:14px"><button class="link">‹</button> &nbsp;30 Nov – 6 Dec&nbsp; <button class="link">›</button></span></div>
+    <p class="muted" style="margin:0 0 18px;font-size:15px"><b style="color:var(--ink)">14h 12m</b> of doom scrolling so far, about <b style="color:var(--ink)">2h 50m</b> a day. Slept early on <b style="color:var(--ink)">2 of 4</b> nights.</p>
+    <div style="position:relative">
+      <table class="week" id="week"></table>
+      <span class="pen" style="right:calc(100% + 16px);top:112px;transform:rotate(3deg)">oops →</span>
+    </div>
+  </section>
+
+  <!-- ===== last night ===== -->
+  <section class="section">
+    <div class="section-head"><h2>last night.</h2><span class="muted" style="font-size:14px">Thu 3 → Fri 4 Dec</span></div>
+    <p style="margin:0;font-size:19px">Phone down at <b>12:48am</b>, picked up at <b>8:15am</b>. <span class="muted">7h 27m off, the best this week.</span></p>
+    <div class="night" id="night"></div>
+    <div class="hours"><span>6pm</span><span>9pm</span><span>midnight</span><span>3am</span><span>6am</span><span>9am</span><span>noon</span></div>
+  </section>
+
+  <footer><span>last parsed 4 Dec, 13:42 &nbsp; days since last push: 0</span><span>psst: press L</span></footer>
+</div>
+
+<script>
+// ---------- made-up data (this repo is public) ----------
+const HABITS = [
+  { id: "slept", label: "Slept early", perWeek: 7, note: "note-blue" },
+  { id: "coding", label: "Coding", perWeek: 7, note: "note-yellow" },
+  { id: "read", label: "Read", perWeek: 7, note: "note-pink" },
+  { id: "leetcode", label: "LeetCode", perWeek: 4, note: "note-green" },
+  { id: "gym", label: "Gym", perWeek: 4, note: "note-peach" },
+  { id: "run", label: "Run", perWeek: 1, note: "note-lilac" },
+];
+
+// small seeded random, so the mock looks the same on every reload
+let seed = 7;
+const rand = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+
+const TODAY = new Date(Date.UTC(2026, 11, 4));
+const addDays = (d, n) => new Date(d.getTime() + n * 864e5);
+const days = Array.from({ length: 30 }, (_, i) => {
+  const date = addDays(TODAY, i - 29);
+  const done = Object.fromEntries(HABITS.map(h => [h.id, rand() < (h.perWeek === 7 ? 0.5 : h.perWeek / 10)]));
+  return { date, done };
+});
+
+function level(day) {
+  const daily = HABITS.filter(h => h.perWeek === 7);
+  const doneDaily = daily.filter(h => day.done[h.id]).length;
+  const doneWeekly = HABITS.filter(h => h.perWeek < 7 && day.done[h.id]).length;
+  const done = doneDaily + doneWeekly, expected = daily.length + doneWeekly;
+  if (!done) return 0;
+  if (done >= expected) return 4;
+  return Math.min(3, Math.ceil((4 * done) / expected));
+}
+
+// ---------- tape ----------
+const tapeText = ["phone down at 3:46am on tuesday", "2h 50m of doom a day", "coded 4 of 5 days",
+  "gym 2 of 4", "zero runs. again.", "read 3 nights in a row"];
+document.getElementById("tape").innerHTML =
+  [...tapeText, ...tapeText].map(t => `<span>${t}</span><span>✎</span>`).join("");
+
+// ---------- progress: month calendar or year grid ----------
+function monthView() {
+  const pad = (days[0].date.getUTCDay() + 6) % 7;            // Monday first
+  const heads = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map(w => `<span class="wd">${w}</span>`);
+  const blanks = Array(pad).fill(`<div class="day empty"></div>`);
+  const cells = days.map(d => {
+    const dots = HABITS.map(h => {
+      const cls = d.done[h.id] ? "" : h.perWeek === 7 ? "miss" : "rest";
+      return `<i class="${cls}"></i>`;
+    }).join("");
+    return `<div class="day l${level(d)}"><span class="n">${d.date.getUTCDate()}</span><span class="dots">${dots}</span></div>`;
+  });
+  return `<div class="cal">${[...heads, ...blanks, ...cells].join("")}</div>`;
+}
+
+function yearView() {
+  const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  const cells = Array.from({ length: 371 }, (_, i) => {
+    const lvl = i > 320 ? Math.floor(rand() * 5) : rand() < 0.15 ? 1 : 0;   // the habit only started recently
+    return `<i class="${lvl ? "l" + lvl : ""}"></i>`;
+  }).join("");
+  return `<div class="months">${months.map(m => `<span>${m}</span>`).join("")}</div><div class="year">${cells}</div>`;
+}
+
+const grid = document.getElementById("grid");
+function showProgress(view) {
+  grid.innerHTML = view === "year" ? yearView() : monthView();
+  document.querySelectorAll(".seg button").forEach(b => b.setAttribute("aria-pressed", b.dataset.v === view));
+}
+document.querySelectorAll(".seg button").forEach(b => b.onclick = () => showProgress(b.dataset.v));
+showProgress("month");
+
+// ---------- sticky notes: one per habit ----------
+document.getElementById("notes").innerHTML = HABITS.map((h, i) => {
+  const hits = days.filter(d => d.done[h.id]).length;
+  const [n, of] = h.perWeek === 7 ? [hits, "of 30 days"] : [Math.min(4, Math.round(hits / h.perWeek)), "of 4 weeks"];
+  const tilt = [-2.5, 1.5, -1, 2, -1.8, 1][i];
+  return `<div class="note" style="background:var(--${h.note});transform:rotate(${tilt}deg)">
+    <h3>${h.label}</h3><span class="big">${n}</span><p>${of}</p>
+    <small>${h.perWeek === 7 ? "every day" : h.perWeek + "× a week"}</small></div>`;
+}).join("");
+
+// ---------- this week ----------
+const week = [
+  { d: "Mon", n: 30, doom: 214, late: 41, slept: ["✗", "3:02am"], coding: ["✓", "jeryl-os"], read: true, leet: false, gym: false, run: false },
+  { d: "Tue", n: 1, doom: 251, late: 118, slept: ["✗", "3:46am"], coding: ["✗", "no push"], read: true, leet: true, gym: true, run: false },
+  { d: "Wed", n: 2, doom: 190, late: 64, slept: ["✓", "11:52pm"], coding: ["✓", "jeryl-os"], read: false, leet: false, gym: false, run: false },
+  { d: "Thu", n: 3, doom: 132, late: 12, slept: ["✓", "11:40pm"], coding: ["✓", "dotfiles"], read: true, leet: true, gym: true, run: false },
+  { d: "Fri", n: 4, doom: 65, late: null, slept: null, coding: ["·", "not yet"], read: false, leet: false, gym: false, run: false, today: true },
+  { d: "Sat", n: 5, future: true }, { d: "Sun", n: 6, future: true },
+];
+const fmt = m => m >= 60 ? `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, "0")}m` : `${m}m`;
+const cls = d => (d.today ? "today" : "");
+const doomCell = (m, max) => m == null ? `<span class="muted">·</span>` : `<span class="hl" style="--a:${Math.round(15 + 70 * Math.min(1, m / max))}%">${fmt(m)}</span>`;
+const readout = r => r ? `<div class="read"><b class="${r[0] === "✓" ? "y" : ""}">${r[0]}</b>${r[1]}</div>` : `<span class="muted">·</span>`;
+const tick = (d, on, daily) => d.future ? `<span class="tick future"></span>`
+  : `<button class="tick ${on ? "on" : ""} ${!on && daily && !d.today ? "missed" : ""}" aria-pressed="${on}">${on ? "✓" : ""}</button>`;
+const row = (label, sub, cells, wk, extra = "") => `<tr class="${extra}"><th>${label}${sub ? `<small>${sub}</small>` : ""}</th>${cells}<td class="wk">${wk}</td></tr>`;
+const each = f => week.map(d => `<td class="${cls(d)}">${d.future ? `<span class="muted">·</span>` : f(d)}</td>`).join("");
+
+document.getElementById("week").innerHTML = `
+  <colgroup><col class="lab">${week.map(() => "<col>").join("")}<col class="wk"></colgroup>
+  <thead><tr><th></th>${week.map(d => `<th class="${cls(d)}">${d.d}<b>${d.n}</b></th>`).join("")}<th>week</th></tr></thead>
+  <tbody>
+    ${row("Doom scrolling", "from your phone", each(d => doomCell(d.doom, 300)), "14h 12m")}
+    ${row("after 11pm", "", each(d => doomCell(d.late, 120)), "3h 55m", "sub")}
+    ${row(`Slept early<span class="auto">auto</span>`, "phone down by midnight", each(d => readout(d.slept)), "2/7")}
+    ${row(`Coding<span class="auto">auto</span>`, "a push to GitHub", each(d => readout(d.coding)), "3/7")}
+    ${row("Read", "every day", each(d => tick(d, d.read, true)), "3/7")}
+    ${row("LeetCode", "4× a week", each(d => tick(d, d.leet, false)), "2/4")}
+    ${row("Gym", "4× a week", each(d => tick(d, d.gym, false)), "2/4")}
+    ${row("Run", "1× a week", each(d => tick(d, d.run, false)), "0/1")}
+  </tbody>`;
+document.querySelectorAll("button.tick").forEach(b => b.onclick = () => {
+  const on = b.getAttribute("aria-pressed") !== "true";
+  b.setAttribute("aria-pressed", on); b.classList.toggle("on", on); b.classList.remove("missed"); b.textContent = on ? "✓" : "";
+});
+
+// ---------- last night: 6pm to noon, phone use in highlighter ----------
+const toPct = h => ((h - 18 + 24) % 24) / 18 * 100;   // hours since 6pm, of 18
+const uses = [[19.2, 19.9], [20.5, 21.6], [22.1, 22.4], [23.0, 24.3], [24.5, 24.8], [32.25, 32.6], [33.0, 34.1]];
+document.getElementById("night").innerHTML =
+  uses.map(([a, b]) => `<i style="left:${toPct(a % 24)}%;width:${(b - a) / 18 * 100}%"></i>`).join("") +
+  `<span class="down" style="left:${toPct(0.8)}%"></span>`;
+
+// ---------- switches ----------
+function toggle(btn, cls) {
+  const on = btn.getAttribute("aria-pressed") !== "true";
+  btn.setAttribute("aria-pressed", on);
+  document.body.classList.toggle(cls, on);
+}
+const lights = document.getElementById("lights"), boring = document.getElementById("boring");
+lights.onclick = () => toggle(lights, "dark");
+boring.onclick = () => toggle(boring, "boring");
+document.addEventListener("keydown", e => { if (e.key.toLowerCase() === "l" && !e.metaKey && !e.ctrlKey) lights.click(); });
+if (new URLSearchParams(location.search).has("dark")) lights.click();
+if (new URLSearchParams(location.search).has("boring")) boring.click();
+</script>
+</body>
+</html>
