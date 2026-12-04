@@ -183,7 +183,8 @@ def _slug(con, label):
 def create(con, label, per_week, today):
     hid = _slug(con, label)
     pos = con.execute("select coalesce(max(position), -1) + 1 from habits").fetchone()[0]
-    con.execute("insert into habits values (?,?,'manual',?,?,null)", (hid, label, pos, today.isoformat()))
+    con.execute("insert into habits (id, label, kind, position, created) values (?,?,'manual',?,?)",
+                (hid, label, pos, today.isoformat()))
     con.execute("insert into habit_targets values (?,?,?)", (hid, monday_of(today).isoformat(), per_week))
     con.commit()
     return hid
