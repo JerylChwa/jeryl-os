@@ -35,7 +35,7 @@ SECRET_PATTERNS = [
 ]
 MAX_BYTES = 1_000_000
 # Binary files that are allowed (still subject to MAX_BYTES): open-licence web fonts.
-ALLOWED_BINARIES = ["static/fonts/*.woff2"]
+ALLOWED_BINARIES = ["static/fonts/*.woff2", "frontend/src/fonts/*.woff2"]
 # Terms that appear in this repo for reasons unrelated to your usage
 # (e.g. "Claude" in Co-Authored-By trailers, "Chrome" as the screenshot tool),
 # so never block them. Their bundle IDs are still blocked.
