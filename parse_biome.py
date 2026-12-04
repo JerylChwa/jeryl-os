@@ -11,13 +11,19 @@ unchanged files are skipped; sessions are rebuilt from the full event history.
 Protobuf fields seen: 1=transition reason, 3=is_start(1)/end(0),
   4=timestamp (f64, Mac absolute time), 6=bundle id, 9=version, 10=build
 """
-import os, sqlite3, struct, sys
+import os
+import sqlite3
+import struct
+import time
 
-MAC_EPOCH = 978307200  # 2001-01-01 in Unix time
-RAW = os.path.join(os.path.dirname(os.path.abspath(__file__)), "raw")
-DB = os.environ.get("SCREENTIME_DB", os.path.join(os.path.dirname(os.path.abspath(__file__)), "screentime.db"))
+from config import DB, RAW
+
+MAC_EPOCH = 978307200       # 2001-01-01 (Apple's epoch) in Unix time
+MAX_SESSION = 4 * 3600      # longer "sessions" are missing events, not real use
+
 
 def varint(b, i):
+    """Read a protobuf varint at b[i]: (value, index after it)."""
     shift = val = 0
     while True:
         x = b[i]; i += 1
@@ -25,7 +31,9 @@ def varint(b, i):
         if not x & 0x80: return val, i
         shift += 7
 
+
 def parse_pb(b):
+    """A protobuf message -> {field number: value}. Enough for these records only."""
     out, i = {}, 0
     while i < len(b):
         tag = b[i]
@@ -41,8 +49,11 @@ def parse_pb(b):
         out[f] = v
     return out
 
+
 def parse_file(path):
-    data = open(path, "rb").read()
+    """Yield the events in one SEGB file."""
+    with open(path, "rb") as f:
+        data = f.read()
     if data[:4] != b"SEGB": return
     count = struct.unpack_from("<I", data, 4)[0]
     trailer = [struct.unpack_from("<IId", data, len(data) - 16*(k+1)) for k in range(count)]
@@ -58,12 +69,14 @@ def parse_file(path):
                    is_start=int(pb.get(3, 0)),
                    reason=pb[1].decode(errors="replace") if 1 in pb else None)
 
+
 SCHEMA = """
 create table if not exists devices(device text primary key, os_build text, platform int);
 create table if not exists events(device text, ts real, bundle text, is_start int, reason text);
 create table if not exists files(path text primary key, size int, mtime real, n_events int, parsed_at real);
 create table if not exists ingest_runs(run_at real, files_seen int, files_parsed int, new_events int);
 """
+
 
 def migrate(con):
     con.executescript(SCHEMA)
@@ -73,6 +86,7 @@ def migrate(con):
                          select min(rowid) from events group by device, ts, bundle, is_start)""")
         con.execute("create unique index events_uniq on events(device, ts, bundle, is_start)")
     con.execute("create index if not exists events_dev_ts on events(device, ts)")
+
 
 def build_sessions(con):
     """Derived table: rebuilt from the full event history every run."""
@@ -87,17 +101,19 @@ def build_sessions(con):
                 open_ = {b: ts}  # only one app in focus at a time on a phone
             elif b in open_:
                 s = open_.pop(b)
-                if 0 < ts - s < 4*3600: sess.append((dev, b, s, ts, ts - s))
+                if 0 < ts - s < MAX_SESSION: sess.append((dev, b, s, ts, ts - s))
         con.executemany("insert into sessions values(?,?,?,?,?)", sess)
 
+
 def main():
-    import time
     con = sqlite3.connect(DB)
     migrate(con)
 
     sdb = os.path.join(RAW, "sync.db")
     if os.path.exists(sdb):
-        peers = sqlite3.connect(sdb).execute("select device_identifier, model, platform from DevicePeer").fetchall()
+        peers_db = sqlite3.connect(f"file:{sdb}?mode=ro", uri=True)       # Apple's file: read only
+        peers = peers_db.execute("select device_identifier, model, platform from DevicePeer").fetchall()
+        peers_db.close()
         con.executemany("insert or replace into devices values(?,?,?)", peers)
 
     known = {p: (s, m) for p, s, m in con.execute("select path, size, mtime from files")}
@@ -127,6 +143,7 @@ def main():
     print(f"files: {seen} seen, {parsed} parsed | new events: {new} | "
           f"total events: {tot} ({fmt(lo)} -> {fmt(hi)}) | "
           f"sessions: {con.execute('select count(*) from sessions').fetchone()[0]}")
+
 
 if __name__ == "__main__":
     main()
