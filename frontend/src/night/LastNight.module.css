@@ -1,0 +1,9 @@
+.headline { margin: 0; font-size: var(--s-lead); }
+.strip { position: relative; height: 44px; border-radius: 8px; background: var(--tile); overflow: hidden; margin-top: 14px; }
+.strip i { position: absolute; top: 0; bottom: 0; background: var(--highlighter); }
+.down { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--pen); }
+.noData {
+  position: absolute; top: 0; bottom: 0; right: 0;
+  background: repeating-linear-gradient(135deg, transparent 0 6px, color-mix(in srgb, var(--pencil) 18%, transparent) 6px 8px);
+}
+.hours { display: flex; justify-content: space-between; font-size: var(--s-xs); color: var(--pencil); margin-top: 6px; }
