@@ -1,7 +1,7 @@
 // The card shown when hovering a day: which habits were done, missed, or not due.
 import type { HistoryItem } from "../api/types";
 import { dateLabel, repoName } from "../lib/format";
-import type { Hover } from "./ProgressSection";
+import type { Hover } from "./day";
 import s from "./Progress.module.css";
 
 const WIDTH = 230;
@@ -24,16 +24,23 @@ export function DayCard({ hover, labels }: { hover: Hover; labels: Record<string
   );
 }
 
+/** One habit: a mark (✓ done, ✗ missed, ? unknown, – not due) and a short note. */
 function Row({ item, label }: { item: HistoryItem; label: string }) {
-  const week = item.daily ? null : <small> {item.week_done}/{item.week_target} this week</small>;
+  const thisWeek = item.daily ? "" : `${item.week_done}/${item.week_target} this week`;
+  const [mark, markClass, note] =
+    item.v === null ? ["?", s.rest, item.source === "github" ? "not checked yet" : "no phone data"]
+    : item.v ? ["✓", s.ok, [thisWeek, repos(item.notes)].filter(Boolean).join(", ")]
+    : item.self_reported ? ["✗", s.miss, "ticked by hand, no push"]
+    : item.daily ? ["✗", s.miss, ""]
+    : ["–", "", thisWeek];
 
-  if (item.v === null)
-    return <div className={s.row}><span className={s.rest}>?</span><span>{label} <small>{item.source === "github" ? "not checked yet" : "no phone data"}</small></span></div>;
-  if (item.v)
-    return <div className={s.row}><span className={s.ok}>✓</span><span>{label}{week}{item.notes && <small> {item.notes.map(repoName).join(", ")}</small>}</span></div>;
-  if (item.self_reported)
-    return <div className={s.row}><span className={s.miss}>✗</span><span>{label} <small>ticked by hand, no push</small></span></div>;
-  if (item.daily)
-    return <div className={s.row}><span className={s.miss}>✗</span><span>{label}</span></div>;
-  return <div className={`${s.row} ${s.faint}`}><span>–</span><span>{label}{week}</span></div>;
+  return (
+    <div className={`${s.row} ${mark === "–" ? s.faint : ""}`}>
+      <span className={markClass}>{mark}</span>
+      <span>{label}{note && <small> {note}</small>}</span>
+    </div>
+  );
 }
+
+/** ["me/app (main)", "me/app (fix)"] -> "app": each repo once. */
+const repos = (notes: string[] | null) => [...new Set((notes ?? []).map(repoName))].join(", ");

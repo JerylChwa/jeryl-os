@@ -2,7 +2,7 @@
 // Every change saves as it's made. Built on Radix Dialog, which handles focus,
 // Escape to close and screen readers.
 import * as Dialog from "@radix-ui/react-dialog";
-import { useState, type FormEvent } from "react";
+import { useState } from "react";
 import { useHabitEdits, useHabits } from "../api/hooks";
 import type { Habit } from "../api/types";
 import s from "./EditHabits.module.css";
@@ -106,7 +106,7 @@ function AddHabit({ onAdd, onError }: {
   const [label, setLabel] = useState("");
   const [perWeek, setPerWeek] = useState(7);
 
-  const submit = (e: FormEvent) => {
+  const submit = (e: React.SubmitEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (!label.trim()) return;
     onError("");

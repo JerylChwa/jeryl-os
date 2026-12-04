@@ -2,8 +2,7 @@
 import type { HistoryDay } from "../api/types";
 import { dateLabel, dayOfMonth, weekdayIndex } from "../lib/format";
 import { toWeeks } from "../lib/progress";
-import { levelClass } from "./MonthCalendar";
-import type { Hover } from "./ProgressSection";
+import { levelClass, type Hover } from "./day";
 import s from "./Progress.module.css";
 
 export function YearGrid({ days, onHover }: { days: HistoryDay[]; onHover: (h: Hover) => void }) {
