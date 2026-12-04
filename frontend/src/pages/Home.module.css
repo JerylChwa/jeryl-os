@@ -1,0 +1,13 @@
+.lead { margin: 48px 0 0; font-size: var(--s-lead); max-width: 40em; }
+.lead em { font: italic 400 var(--s-lead-em) var(--serif); }
+.status { display: flex; flex-wrap: wrap; gap: 18px; align-items: center; margin-top: 18px; font-size: 14px; color: var(--pencil); }
+.live {
+  width: 7px; height: 7px; border-radius: 50%; background: var(--leaf);
+  display: inline-block; margin-right: 6px; vertical-align: 1px;
+  animation: pulse 2.4s infinite;
+}
+@keyframes pulse {
+  0% { box-shadow: 0 0 0 0 var(--leaf); }
+  70% { box-shadow: 0 0 0 6px transparent; }
+}
+.error { color: var(--danger); }
