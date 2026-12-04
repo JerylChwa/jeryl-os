@@ -274,6 +274,8 @@ Contributor rules, including those for AI assistants, are in `CLAUDE.md`.
 
 ## Setup and usage
 
+**Front-end tests:** `cd frontend && npm test` (Vitest).
+
 **Requirements:** macOS, an iPhone with Screen Time → Share Across Devices enabled, Python 3.11+, Node.js 22+ (to build the front end), the Xcode Command Line Tools (`clang`).
 
 **Install (one time):**
@@ -330,6 +332,7 @@ frontend/                 new React + TypeScript front end (Vite), served at /ne
   src/api/                typed API responses and data hooks
   src/components/         page frame and small shared components
   src/lib/                formatting, light/dark, pen-note rules
+  src/progress/           progress section: month calendar, year grid, hit rates
 static/                   shared CSS and self-hosted fonts
 dashboard.sh              refresh data, then open the page
 habits.json               slept-early cutoff
