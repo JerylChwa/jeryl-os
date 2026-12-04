@@ -336,6 +336,7 @@ frontend/                 new React + TypeScript front end (Vite), served at /ne
   src/week/               week board: doom highlighter, auto readouts, tick circles
   src/night/              last night strip
   src/habits/             edit-habits panel (Radix Dialog)
+  src/details/            details page: night dial, range picker, charts
   src/pages/              home and details pages
 static/                   shared CSS and self-hosted fonts
 dashboard.sh              refresh data, then open the page
