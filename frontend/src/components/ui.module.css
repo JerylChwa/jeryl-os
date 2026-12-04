@@ -1,0 +1,34 @@
+.section { margin-top: 96px; }
+.head { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; margin-bottom: 20px; }
+.title { font: italic 400 var(--s-title)/1 var(--serif); letter-spacing: -0.01em; margin: 0; }
+
+.pen {
+  position: absolute;
+  font: 500 22px/1.1 var(--hand);
+  color: var(--pen);
+  white-space: nowrap;
+  pointer-events: none;
+}
+:global(body.boring) .pen { display: none; }
+
+.switch {
+  display: inline-flex; align-items: center; gap: 8px;
+  background: none; border: 0; padding: 0; cursor: pointer;
+  color: var(--pencil); font: inherit; font-size: 14px;
+}
+.switch i { width: 34px; height: 20px; border-radius: 10px; background: var(--tile); position: relative; transition: background 0.2s; }
+.switch i::after {
+  content: ""; position: absolute; top: 3px; left: 3px; width: 14px; height: 14px; border-radius: 50%;
+  background: var(--paper); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25); transition: transform 0.2s;
+}
+.switch[aria-pressed="true"] i { background: var(--ink); }
+.switch[aria-pressed="true"] i::after { transform: translateX(14px); }
+
+.seg { display: inline-flex; gap: 2px; padding: 3px; border: 1px solid var(--rule); border-radius: 999px; font-size: 14px; }
+.seg button { border: 0; background: none; color: var(--pencil); padding: 4px 12px; border-radius: 999px; cursor: pointer; font: inherit; }
+.seg button[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
+
+.bar { height: 3px; border-radius: 2px; background: var(--tile); overflow: hidden; }
+.bar i { display: block; height: 100%; }
+.leaf { background: var(--leaf); }
+.pencil { background: var(--pencil); }

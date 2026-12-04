@@ -1,0 +1,45 @@
+/*
+  Design tokens. Paper and ink by day; "lights off" (body.dark) swaps in the
+  After Hours night palette. Colour carries meaning, so there are few of them:
+    leaf        a habit done (the only "good" colour)
+    highlighter doom scrolling, like a highlighter pen on paper
+    pen         handwritten notes in the margin, and "today"
+*/
+:root {
+  --paper: #ffffff;
+  --ink: #17181e;
+  --pencil: #6e717e;      /* secondary text */
+  --rule: #e6e6ea;        /* hairlines and card borders */
+  --tile: #efeff2;        /* empty cells and tracks */
+  --leaf: #2f9e6e;
+  --highlighter: #f7c64a;
+  --pen: #2546d6;
+  --danger: #b4452a;
+
+  /* app categories on the details page */
+  --cat-games: #d9654f; --cat-social: #a66bd6; --cat-messaging: #3f9f73;
+  --cat-career: #5a7fe0; --cat-browsing: #d4a03a; --cat-music: #3aa7b8;
+  --cat-utility: #8b8e9b; --cat-productivity: #7cb342; --cat-other: #b9bbc4;
+
+  --serif: "Instrument Serif", Georgia, serif;
+  --sans: "Hanken Grotesk", system-ui, sans-serif;
+  --hand: "Caveat", cursive;
+
+  /* type scale: 12 · 13 · 15 · 16 · 19 · 23 · 40 */
+  --s-xs: 12px; --s-sm: 13px; --s-md: 15px; --s-body: 16px; --s-lead: 19px; --s-lead-em: 23px; --s-title: 40px;
+}
+
+body.dark {
+  --paper: #1c2140;
+  --ink: #e6e8f2;
+  --pencil: #8a90b0;
+  --rule: #2a3058;
+  --tile: #262c52;
+  --leaf: #7fc8a9;
+  --highlighter: #f2a541;
+  --pen: #9db8d9;
+  --danger: #e58a6d;
+  --cat-games: #e0675f; --cat-social: #c77dff; --cat-messaging: #4fbf8a;
+  --cat-career: #7aa2ff; --cat-browsing: #e3b04b; --cat-music: #56c4d6;
+  --cat-utility: #8b92a3; --cat-productivity: #9fe870; --cat-other: #5a6170;
+}

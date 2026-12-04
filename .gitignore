@@ -12,3 +12,5 @@ bin/
 logs/
 .screenshots/
 .venv/
+frontend/node_modules/
+frontend/dist/
