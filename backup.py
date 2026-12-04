@@ -10,7 +10,7 @@ this laptop), else ~/jeryl-os-backups. Keeps the newest KEEP backups.
 """
 import datetime as dt, glob, gzip, os, shutil, sqlite3, tempfile
 
-import metrics as bd
+import config
 
 KEEP = 30
 ICLOUD = os.path.expanduser("~/Library/Mobile Documents/com~apple~CloudDocs")
@@ -32,7 +32,7 @@ def backup(dest_dir=None):
     out = os.path.join(dest_dir, f"screentime-{stamp}.db.gz")
     with tempfile.TemporaryDirectory() as tmp:
         snap = os.path.join(tmp, "snap.db")
-        src, dst = sqlite3.connect(bd.DB, timeout=30), sqlite3.connect(snap)
+        src, dst = sqlite3.connect(config.DB, timeout=30), sqlite3.connect(snap)
         with dst: src.backup(dst)
         src.close(); dst.close()
         with open(snap, "rb") as f, gzip.open(out + ".part", "wb") as g:
