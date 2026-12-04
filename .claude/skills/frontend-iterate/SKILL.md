@@ -22,6 +22,8 @@ build → screenshot → look → change → screenshot again → compare.
     `.screenshots/<label>-mobile-1..3.png` (true 390px phone width, in 1400px sections)
   - then open each image with the Read tool to see it
 - Hover: `node .claude/skills/frontend-iterate/hover.mjs <url> '<selector>' .screenshots/<name>.png`
+- Console errors: `node .claude/skills/frontend-iterate/console.mjs <url>` (exit 1 on errors). Run it whenever a page renders blank.
+- New front end: `cd frontend && npm run build`, then http://127.0.0.1:8765/next (`?lights=on|off`, `?boring`). `npm run dev` serves it on :5173 with /api forwarded.
   moves the mouse onto an element and screenshots the tooltip it opens, e.g.
   `'[data-date="2026-01-05"]'` on the progress grid. Prints the tooltip text.
 - Test data: to see states your real data doesn't have yet, copy `screentime.db` to the

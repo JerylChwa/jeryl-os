@@ -142,6 +142,7 @@ A FastAPI application served by uvicorn on `127.0.0.1:8765`. It serves the pages
 |---|---|
 | `GET /` | the week board (`web/index.html`) |
 | `GET /details` | the phone details page (`web/details.html`) |
+| `GET /next`, `GET /next/{path:path}` | the new React front end (`frontend/dist`), being built to replace the pages above; any path that isn't a built file gets `index.html` |
 | `GET /api/week?start=` | one Monday–Sunday week: doom scrolling, sleep, habit list and ticks (`metrics.week`) |
 | `GET /api/summary?start=&end=` | phone details for a date range (`metrics.compute`) |
 | `GET /api/habits` | all habits, archived included, with current targets |
@@ -273,7 +274,7 @@ Contributor rules, including those for AI assistants, are in `CLAUDE.md`.
 
 ## Setup and usage
 
-**Requirements:** macOS, an iPhone with Screen Time → Share Across Devices enabled, Python 3.11+, the Xcode Command Line Tools (`clang`).
+**Requirements:** macOS, an iPhone with Screen Time → Share Across Devices enabled, Python 3.11+, Node.js 22+ (to build the front end), the Xcode Command Line Tools (`clang`).
 
 **Install (one time):**
 
@@ -325,6 +326,10 @@ parse_biome.py            SEGB/protobuf parser → events, sessions
 backup.py                 daily gzip snapshots of screentime.db
 web/index.html            week board (main page)
 web/details.html          phone details page
+frontend/                 new React + TypeScript front end (Vite), served at /next
+  src/api/                typed API responses and data hooks
+  src/components/         page frame and small shared components
+  src/lib/                formatting, light/dark, pen-note rules
 static/                   shared CSS and self-hosted fonts
 dashboard.sh              refresh data, then open the page
 habits.json               slept-early cutoff
