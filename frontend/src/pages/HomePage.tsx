@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import { useCheckSources, useWeek } from "../api/hooks";
 import { Layout } from "../components/Layout";
+import { EditHabits } from "../habits/EditHabits";
 import { LastNight } from "../night/LastNight";
 import { ProgressSection } from "../progress/ProgressSection";
 import { WeekSection } from "../week/WeekSection";
@@ -9,7 +10,7 @@ import { dateLabel } from "../lib/format";
 import { Intro } from "./Intro";
 
 export function HomePage() {
-  const [, setEditing] = useState(false);       // the edit-habits dialog comes next
+  const [editing, setEditing] = useState(() => location.hash === "#edit");
   const { mutate: checkSources } = useCheckSources();
   const through = useWeek().data?.data_through;
 
@@ -22,6 +23,7 @@ export function HomePage() {
       <ProgressSection />
       <WeekSection />
       <LastNight />
+      <EditHabits open={editing} onOpenChange={setEditing} />
     </Layout>
   );
 }

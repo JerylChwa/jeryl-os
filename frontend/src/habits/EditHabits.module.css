@@ -1,0 +1,38 @@
+.overlay { position: fixed; inset: 0; background: color-mix(in srgb, var(--ink) 35%, transparent); animation: fade 0.15s ease-out; }
+.panel {
+  position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%);
+  width: min(640px, 92vw); max-height: 86vh; overflow: auto;
+  background: var(--paper); color: var(--ink);
+  border: 1px solid var(--rule); border-radius: 16px; padding: 28px 32px;
+  box-shadow: 0 30px 80px -20px rgba(0, 0, 0, 0.35);
+  animation: rise 0.18s ease-out;
+}
+@keyframes fade { from { opacity: 0; } }
+@keyframes rise { from { opacity: 0; transform: translate(-50%, -48%); } }
+
+.title { font: italic 400 34px/1 var(--serif); margin: 0 0 8px; }
+.sub { color: var(--pencil); font-size: 14px; margin: 0 0 18px; }
+.h3 { font-size: 14px; font-weight: 600; color: var(--pencil); margin: 24px 0 8px; }
+
+.list { list-style: none; margin: 0; padding: 0; }
+.row { display: grid; grid-template-columns: auto 1fr 140px auto; gap: 10px; align-items: center; padding: 8px 0; border-top: 1px solid var(--rule); }
+.move { display: flex; flex-direction: column; }
+.move button { background: none; border: 0; color: var(--pencil); cursor: pointer; font-size: 11px; line-height: 1; padding: 2px 4px; }
+.move button:disabled { opacity: 0.25; cursor: default; }
+.auto { display: block; color: var(--pencil); font-size: var(--s-xs); margin-top: 3px; }
+
+.input {
+  width: 100%; background: var(--paper); color: var(--ink);
+  border: 1px solid var(--rule); border-radius: 8px; padding: 7px 10px; font: inherit; font-size: var(--s-md);
+}
+.input:focus { outline: none; border-color: var(--ink); }
+
+.add { display: grid; grid-template-columns: 1fr 140px auto; gap: 10px; }
+.archived { display: flex; justify-content: space-between; padding: 6px 0; color: var(--pencil); }
+
+.actions { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin-top: 24px; }
+.error { color: var(--danger); font-size: var(--s-sm); }
+.done {
+  background: var(--ink); color: var(--paper); border: 0; border-radius: 999px;
+  padding: 8px 18px; font: inherit; font-size: 14px; cursor: pointer;
+}
