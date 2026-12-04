@@ -4,45 +4,45 @@
 <link rel="stylesheet" href="static/style.css">
 <style>
 /* week board: one row per habit, one column per day. Amber shading on doom scrolling is the page's one loud element. */
-.week-head{display:flex;align-items:baseline;justify-content:space-between;gap:24px;flex-wrap:wrap;margin:8px 0 6px}
-.week-head h1{font-size:var(--s-hero);line-height:1;font-stretch:80%;font-weight:700;letter-spacing:-.025em}
+.week-head{display:flex;align-items:baseline;justify-content:space-between;gap:24px;flex-wrap:wrap;margin:40px 0 4px;padding-top:32px;border-top:1px solid var(--dusk)}
+.week-head h2{font-size:var(--s-h2);margin:0}
 .wnav{display:flex;align-items:center;gap:8px;font-size:var(--s-body)}
 .wnav #wlabel{min-width:150px;text-align:center}
-.summary{color:var(--haze);margin:0 0 36px;max-width:90ch}
+.summary{color:var(--haze);margin:0 0 18px;max-width:90ch;font-size:var(--s-sm)}
 .summary b{color:var(--moonlight);font-weight:600}
 
 .board{width:100%;border-collapse:separate;border-spacing:6px 0;table-layout:fixed;margin-left:-6px;width:calc(100% + 12px)}
 .board th,.board td{border:0;padding:0;text-align:center;vertical-align:middle}
-.board col.lab{width:210px}.board col.wk{width:130px}
-.board thead th{padding:0 0 14px;font-weight:400;color:var(--haze);font-size:var(--s-sm)}
-.board thead th .dnum{display:block;font-family:var(--display);font-size:var(--s-h3);font-weight:600;color:var(--moonlight);font-stretch:85%}
+.board col.lab{width:220px}.board col.wk{width:110px}
+.board thead th{padding:0 0 8px;font-weight:400;color:var(--haze);font-size:var(--s-sm)}
+.board thead th .dnum{display:inline;margin-left:4px;font-family:var(--display);font-size:var(--s-body);font-weight:600;color:var(--moonlight);font-stretch:85%}
 .board thead th.today .dnum{color:var(--sodium)}
-.board tbody th{text-align:left;font-size:var(--s-body);font-weight:600;color:var(--moonlight);padding:0 12px 0 0;white-space:nowrap}
-.board tbody th .how{display:block;font-weight:400;color:var(--haze);font-size:var(--s-sm)}
-.board tbody th .warn{display:block;font-weight:400;color:var(--sodium);font-size:var(--s-sm)}
+.board tbody th{text-align:left;font-size:var(--s-sm);font-weight:600;color:var(--moonlight);padding:0 12px 0 0;white-space:nowrap}
+.board tbody th .how{display:block;font-weight:400;color:var(--haze);font-size:12px;line-height:1.3}
+.board tbody th .warn{display:block;font-weight:400;color:var(--sodium);font-size:12px;line-height:1.3}
 .board tbody tr.group-start th,.board tbody tr.group-start td{border-top:1px solid var(--dusk)}
-.board tbody tr > *{height:64px}
-.board tr.sub > *{height:40px}
+.board tbody tr > *{height:42px}
+.board tr.sub > *{height:28px}
 .board tr.sub th{font-size:var(--s-sm);font-weight:400;color:var(--haze);padding-left:16px}
 .board td.today{background:rgba(230,232,242,.04)}
 .board td.wk,.board th.wk{text-align:right;padding-right:4px;color:var(--haze);font-size:var(--s-sm)}
-.board td.wk b{display:block;color:var(--moonlight);font-size:var(--s-body);font-weight:600}
+.board td.wk b{display:block;color:var(--moonlight);font-size:var(--s-sm);font-weight:600}
 
 /* doom cells: amber, stronger with more hours */
-.doom{display:grid;place-items:center;height:48px;border-radius:8px;font-weight:600}
-tr.sub .doom{height:30px;font-weight:400;font-size:var(--s-sm)}
+.doom{display:grid;place-items:center;height:32px;border-radius:6px;font-weight:600;font-size:var(--s-sm)}
+tr.sub .doom{height:22px;font-weight:400;font-size:12px}
 .none{color:var(--haze);opacity:.6}
 
 /* slept early (automatic) */
 /* automatic rows: a readout (mark + caption), never a circle, so nothing looks clickable */
 .readout{display:flex;flex-direction:column;align-items:center;line-height:1.2;cursor:default}
-.readout .mark{font-size:18px}.readout .yes{color:var(--dawn)}.readout .no{color:var(--haze)}
+.readout{line-height:1.1}.readout .mark{font-size:15px}.readout .yes{color:var(--dawn)}.readout .no{color:var(--haze)}
 .readout .self{color:var(--haze);opacity:.7}
-.readout small{color:var(--haze);font-size:12px;max-width:96px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.readout small{color:var(--haze);font-size:11px;max-width:96px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .autotag{display:inline-block;margin-left:8px;padding:0 7px;border:1px solid rgba(138,144,176,.45);border-radius:999px;color:var(--haze);font-size:11px;font-weight:500;line-height:17px;vertical-align:1px}
 
 /* habit cells: click to tick */
-.tick{width:40px;height:40px;border-radius:50%;border:1.5px solid rgba(138,144,176,.55);background:none;color:var(--twilight);font-size:18px;cursor:pointer;display:inline-grid;place-items:center}
+.tick{width:28px;height:28px;border-radius:50%;border:1.5px solid rgba(138,144,176,.55);background:none;color:var(--twilight);font-size:14px;cursor:pointer;display:inline-grid;place-items:center}
 .tick:hover{border-color:var(--moonlight)}
 .tick[aria-pressed="true"]{background:var(--dawn);border-color:var(--dawn)}
 .tick:disabled{cursor:default;opacity:.3}
@@ -51,13 +51,13 @@ tr.sub .doom{height:30px;font-weight:400;font-size:var(--s-sm)}
 .tick.missed{border-style:dashed;border-color:rgba(138,144,176,.3)}
 
 /* weekly progress against the target */
-.prog{display:inline-flex;flex-direction:column;align-items:flex-end;gap:5px}
-.prog b{color:var(--moonlight);font-size:var(--s-body);font-weight:600}
+.prog{display:inline-flex;flex-direction:column;align-items:flex-end;gap:3px}
+.prog b{color:var(--moonlight);font-size:var(--s-sm);font-weight:600}
 .prog .bar{width:64px;height:4px;border-radius:2px;background:var(--dusk);overflow:hidden}
 .prog .bar i{display:block;height:100%;background:var(--haze)}
 .prog.hit b{color:var(--dawn)}.prog.hit .bar i{background:var(--dawn)}
 
-.foot{display:flex;justify-content:space-between;gap:24px;flex-wrap:wrap;margin-top:28px;color:var(--haze);font-size:var(--s-sm)}
+.foot{display:flex;justify-content:space-between;gap:24px;flex-wrap:wrap;margin-top:18px;color:var(--haze);font-size:var(--s-sm)}
 .foot a{color:var(--moonlight);font-size:var(--s-body);text-underline-offset:4px}
 .foot a:hover{color:var(--sodium)}
 .err{color:var(--sodium)}
@@ -85,28 +85,36 @@ dialog.edit h3{font-size:var(--s-body);font-weight:600;color:var(--haze);margin:
 .edit .msg{color:var(--sodium);font-size:var(--s-sm)}
 
 /* progress: one square per day, greener the more habits were done */
-.progress{margin-top:48px}
+.progress{margin-top:8px}
 .phead{display:flex;justify-content:space-between;align-items:baseline;gap:16px;margin-bottom:6px}
-.phead h2{font-size:var(--s-h2);margin:0}
+.phead h1{font-size:var(--s-hero);line-height:1;font-stretch:80%;font-weight:700;letter-spacing:-.025em;margin:0}
 .psum{color:var(--haze);margin:0 0 24px}.psum b{color:var(--moonlight);font-weight:600}
-.pbody{display:grid;grid-template-columns:auto 1fr;gap:56px;align-items:start}
+.pbody{display:grid;grid-template-columns:minmax(0,640px) 1fr;gap:56px;align-items:start}
 .d{display:block;border-radius:3px;background:var(--dusk);cursor:default;font-style:normal}
 .d.l1{background:rgba(127,200,169,.28)}.d.l2{background:rgba(127,200,169,.5)}
 .d.l3{background:rgba(127,200,169,.75)}.d.l4{background:var(--dawn)}
 .d.none{background:rgba(42,48,88,.35)}
+.month .d.none{color:var(--haze)}
 .d.out{visibility:hidden}
 [data-date]:hover{outline:1.5px solid var(--moonlight);outline-offset:1px}
 /* year: weeks as columns, LeetCode-style */
-.year{display:grid;grid-template-columns:28px auto;gap:4px 6px;font-size:12px;color:var(--haze)}
-.year .months{grid-column:2;display:grid;grid-auto-flow:column;grid-auto-columns:14px;gap:3px;height:16px}
-.year .months span{white-space:nowrap}
-.year .wdays{display:grid;grid-template-rows:repeat(7,14px);gap:3px;line-height:14px}
-.year .cells{display:grid;grid-auto-flow:column;grid-template-rows:repeat(7,14px);grid-auto-columns:14px;gap:3px}
+.year{display:grid;grid-template-columns:28px minmax(0,1fr);gap:4px 6px;font-size:12px;color:var(--haze)}
+.year .months{grid-column:2;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:4px;height:16px}
+.year .months span{white-space:nowrap;overflow:visible;width:0}
+.year .wdays{display:grid;grid-auto-rows:1fr;gap:4px;align-items:center}
+.year .cells{display:grid;grid-auto-flow:column;grid-template-rows:repeat(7,auto);grid-auto-columns:minmax(0,1fr);gap:4px}
+.year .d{aspect-ratio:1;border-radius:3px}
 /* month: a calendar */
-.month{display:grid;grid-template-columns:repeat(7,52px);gap:6px;font-size:12px;color:var(--haze)}
+.month{display:grid;grid-template-columns:repeat(7,1fr);gap:8px;font-size:12px;color:var(--haze)}
 .month .wd{text-align:center;padding-bottom:2px}
-.month .d{height:52px;display:flex;align-items:flex-start;justify-content:flex-end;padding:5px 7px;box-sizing:border-box;color:var(--moonlight);font-size:12px}
+.month .d{height:84px;display:flex;flex-direction:column;justify-content:space-between;padding:8px 10px;box-sizing:border-box;border-radius:6px;color:var(--moonlight);font-size:var(--s-sm)}
+.month .d .n{align-self:flex-end;font-weight:600}
 .month .d.l3,.month .d.l4{color:var(--twilight)}
+/* one dot per habit, in board order: filled done, ring missed, faint not due / no data */
+.dots{display:flex;flex-wrap:wrap;gap:3px}
+.dots i{width:7px;height:7px;border-radius:50%;box-sizing:border-box;background:currentColor}
+.dots i.miss{background:none;border:1.5px solid currentColor;opacity:.75}
+.dots i.rest{opacity:.22}
 .legend2{display:flex;align-items:center;gap:4px;margin-top:14px;font-size:12px;color:var(--haze)}
 .legend2 .d{width:12px;height:12px}
 .legend2 span:first-child{margin-right:4px}.legend2 span:last-child{margin-left:4px}
@@ -115,7 +123,7 @@ dialog.edit h3{font-size:var(--s-body);font-weight:600;color:var(--haze);margin:
 .prate .n{color:var(--haze);font-size:var(--s-sm)}
 .prate .bar{grid-column:1/-1;height:4px;border-radius:2px;background:var(--dusk);overflow:hidden}
 .prate .bar i{display:block;height:100%;background:var(--dawn)}
-.pbody.wide{grid-template-columns:1fr;gap:36px}
+.pbody.wide{grid-template-columns:minmax(0,1fr);gap:36px}
 .pbody.wide .prates{grid-template-columns:repeat(3,1fr);gap:18px 48px;max-width:none}
 .pnote{color:var(--haze);font-size:var(--s-sm);margin-top:20px}
 /* hover card */
@@ -127,8 +135,17 @@ dialog.edit h3{font-size:var(--s-body);font-weight:600;color:var(--haze);margin:
 </style></head><body><div class="wrap">
 <header><div class="brand">jeryl-os</div><div class="hdr-r"><div class="sub" id="gen"></div><button id="refresh" class="btn">Refresh data</button></div></header>
 
+<section class="card progress" id="progress">
+  <div class="phead"><h1>Progress</h1><div class="seg" id="pview"><button data-v="month" class="on">Past month</button><button data-v="year">Past year</button></div></div>
+  <p class="psum" id="psum"></p>
+  <div class="pbody"><div><div id="pgrid"></div>
+    <div class="legend2"><span>Less</span><i class="d"></i><i class="d l1"></i><i class="d l2"></i><i class="d l3"></i><i class="d l4"></i><span>More</span></div></div>
+    <div class="prates" id="prates"></div></div>
+  <p class="pnote">Full green means every daily habit was done. Weekly habits, like Gym, add green on days you do them but don't count against the days you don't. <span id="dotnote">Dots are your habits in board order: filled done, ring missed. </span>Hover over a day for names.</p>
+</section>
+
 <div class="week-head">
-  <h1 id="title">This week</h1>
+  <h2 id="title">This week</h2>
   <div class="wnav"><button class="btn sm" id="prev" aria-label="Previous week">‹</button><span id="wlabel"></span><button class="btn sm" id="next" aria-label="Next week">›</button><button class="btn sm" id="thisweek" hidden>This week</button></div>
 </div>
 <p class="summary" id="summary"></p>
@@ -140,14 +157,7 @@ dialog.edit h3{font-size:var(--s-body);font-weight:600;color:var(--haze);margin:
   <span class="links"><button class="linkbtn" id="edit">Edit habits</button><a href="/details">Open phone details</a></span>
 </div>
 
-<section class="card progress" id="progress">
-  <div class="phead"><h2>Progress</h2><div class="seg" id="pview"><button data-v="month" class="on">Past month</button><button data-v="year">Past year</button></div></div>
-  <p class="psum" id="psum"></p>
-  <div class="pbody"><div><div id="pgrid"></div>
-    <div class="legend2"><span>Less</span><i class="d"></i><i class="d l1"></i><i class="d l2"></i><i class="d l3"></i><i class="d l4"></i><span>More</span></div></div>
-    <div class="prates" id="prates"></div></div>
-  <p class="pnote">Full green means every daily habit was done. Weekly habits, like Gym, add green on days you do them but don't count against the days you don't. Hover over a day for details.</p>
-</section>
+
 </div>
 <div id="tip" hidden></div>
 
@@ -286,6 +296,9 @@ const level=d=>{   // 0-4, or null when nothing was expected that day
  const denom=known.filter(i=>i.daily).length+known.filter(i=>!i.daily&&i.v).length;
  if(!denom)return null;if(!done)return 0;if(done>=denom)return 4;   // full green only when nothing expected was missed
  return Math.min(3,Math.max(1,Math.ceil(4*done/denom)))};
+const dots=d=>{if(d.future)return"";const order=P.habits.map(h=>h.id);
+ const its=[...d.items].sort((a,b)=>order.indexOf(a.id)-order.indexOf(b.id));
+ return`<span class="dots">${its.map(i=>`<i class="${i.v?"":i.v===false&&i.daily?"miss":"rest"}"></i>`).join("")}</span>`};
 const cellClass=d=>{const l=level(d);return l==null?"d none":`d${l?" l"+l:""}`};
 async function loadProgress(){
  P=await api("GET",`/api/history?days=${PVIEW==="year"?371:30}`);drawProgress()}
@@ -296,7 +309,7 @@ function drawProgress(){
  const first=P.days[0].date,pad=(new Date(first+"T00:00:00Z").getUTCDay()+6)%7;
  const cells=[...Array(pad).fill(null),...P.days];
  const cell=(d,inner="")=>d?`<i class="${cellClass(d)}" data-date="${d.date}">${inner}</i>`:`<i class="d out"></i>`;
- document.querySelector(".pbody").classList.toggle("wide",PVIEW==="year");
+ document.querySelector(".pbody").classList.toggle("wide",PVIEW==="year");$("dotnote").hidden=PVIEW==="year";
  if(PVIEW==="year"){
   const cols=Math.ceil(cells.length/7);let months="",prev="";
   for(let c=0;c<cols;c++){const d=cells.slice(c*7,c*7+7).find(Boolean);const m=d?dlabel(d.date,{month:"short"}):"";
@@ -308,7 +321,7 @@ function drawProgress(){
    <div class="cells">${cells.map(d=>cell(d)).join("")}</div></div>`;
  }else{
   $("pgrid").innerHTML=`<div class="month">${["Mon","Tue","Wed","Thu","Fri","Sat","Sun"].map(w=>`<span class="wd">${w}</span>`).join("")}
-   ${cells.map(d=>cell(d,d?String(+d.date.slice(8)):"")).join("")}</div>`;
+   ${cells.map(d=>cell(d,d?`<span class="n">${+d.date.slice(8)}</span>${dots(d)}`:"")).join("")}</div>`;
  }
  // summary and per-habit rates
  const scored=P.days.filter(d=>level(d)!=null&&d.items.some(i=>i.daily)),full=scored.filter(d=>level(d)===4).length;

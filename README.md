@@ -207,12 +207,15 @@ The common alternative, a separately built single-page app served by a dev serve
 
 **State in the URL.** The week (`?week=`) and the details date range (`?start=&end=`) are stored in the query string, so reloads and bookmarks keep them.
 
-**Week board** (`/`), one column per day, Monday to Sunday:
+**Main page** (`/`), top to bottom:
+
+**Progress**, past month (a large calendar) or past year (one column per week, full width): each day is greener the more habits were done. Full green means every daily habit was done; weekly habits add green on days they're done but don't count against other days. In the month view each day also has one dot per habit, in board order: filled for done, a ring for a missed daily habit. Hovering a day lists what was done (✓), missed (✗) or not due that day (–), with weekly progress. Beside the grid: each habit's hit rate, in days for daily habits and in weeks reaching the target for weekly ones. `?progress=year` opens the year view.
+
+**Week board**, a compact table with one column per day, Monday to Sunday:
 - doom scrolling per day, and after 11pm that night, shaded amber by amount
 - one row per habit with its weekly target; click to tick (future days can't be ticked). Automatic habits (Slept early, Coding) are tagged **Auto** and show ✓ or ✗ with a caption (phone-down time, or the repo pushed to) instead of a clickable circle. If GitHub isn't set up or a check fails, the Coding row says so
 - progress against each target, weekly doom totals, and ‹ › to move between weeks
 - **Edit habits** (or `/#edit`): add, rename, retarget, reorder, archive and restore habits
-- **Progress**, past month (a calendar) or past year (one column per week): each day is greener the more habits were done. Full green means every daily habit was done; weekly habits add green on days they're done but don't count against other days. Hovering a day lists what was done (✓), missed (✗) or not due that day (–), with weekly progress. Below the grid: each habit's hit rate, in days for daily habits and in weeks reaching the target for weekly ones. `?progress=year` opens the year view
 
 **Phone details** (`/details`):
 - last night on a 24-hour dial, with the phone-down and pick-up times
