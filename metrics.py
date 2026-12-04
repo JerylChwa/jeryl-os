@@ -1,276 +1,201 @@
-"""Numbers for the jeryl-os pages, computed from screentime.db.
+"""Phone-use numbers for the pages, worked out from the sessions table.
 
-week(con, monday)          the week board: doom scrolling, sleep, per day
-night(con, apps, day, ...) one night as a 24h window (put down, picked up, blocks)
-compute(con, start, end)   the phone details page, for any date range
-server.py serves these as JSON.
+  load_usage(con)               phone use per day, for the whole history (the base for the rest)
+  week(con, monday, usage)      the phone rows of the week board: doom scrolling and sleep per day
+  summary(con, start, end)      the phone details page, for a date range
+
+Nights (phone down, picked up) are worked out in nights.py. Everything is
+recomputed per request: it takes milliseconds at this data size.
 """
-import json, os, sqlite3, datetime as dt
+import datetime as dt
 from collections import defaultdict
+from dataclasses import dataclass, field
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-DB = os.environ.get("SCREENTIME_DB", os.path.join(HERE, "screentime.db"))
-TZ = 8 * 3600  # Asia/Singapore
-LATE_HOURS = {23, 0, 1, 2, 3}
-DEFAULT_DAYS = 28
+import config
+import localtime
+import nights
 
-IGNORE = {"com.apple.ClockAngel", "com.apple.SleepLockScreen", "com.apple.springboard",
-          "com.apple.InCallService", "com.apple.CarPlayApp", "com.apple.PosterBoard"}
-
-
-def _apps_file():
-    """apps.json is personal (git-ignored); falls back to the example."""
-    for fn in ("apps.json", "apps.example.json"):
-        p = os.path.join(HERE, fn)
-        if os.path.exists(p):
-            return json.load(open(p))
-    return {}
+LATE_HOURS = {23, 0, 1, 2, 3}     # "after 11pm" means 23:00-04:00
+DEFAULT_DAYS = 28                 # the details page's range when none is given
 
 
-def load_apps():
-    """bundle id -> (name, category). Keys starting with "_" are settings, not apps."""
-    return {k: tuple(v) for k, v in _apps_file().items() if not k.startswith("_")}
+def _per_day(make=float):
+    return field(default_factory=lambda: defaultdict(make))
 
 
-def load_doom():
-    """Bundle IDs that count as doom scrolling ("_doom" in apps.json)."""
-    return set(_apps_file().get("_doom", []))
+def _per_day_and_key():
+    return field(default_factory=lambda: defaultdict(lambda: defaultdict(float)))
 
 
-def load_habit_config():
-    return json.load(open(os.path.join(HERE, "habits.json")))
+@dataclass
+class Usage:
+    """Phone use per local day ("YYYY-MM-DD"), in seconds."""
+    device: str | None                # Biome's id for the iPhone
+    apps: dict                        # from apps.json
+    doom_apps: set
+    through: float = 0                # Unix time the data runs up to
+    total: dict = _per_day()
+    late: dict = _per_day()           # 23:00-04:00
+    doom: dict = _per_day()
+    switches: dict = _per_day(int)    # app switches: sessions started that day
+    doom_by_hour: dict = _per_day_and_key()    # day -> hour -> seconds
+    by_category: dict = _per_day_and_key()     # day -> category -> seconds
+    by_app: dict = _per_day_and_key()          # day -> app name -> seconds
 
 
-def name_cat(apps, b):
-    if b in apps: return apps[b]
-    return (b.split(".")[-1], "Other")
+def load_usage(con) -> Usage:
+    usage = Usage(device=main_device(con), apps=config.apps(), doom_apps=config.doom_apps())
+    rows = con.execute("select bundle, start, end from sessions where device=? order by start", (usage.device,))
+    for bundle, start, end in rows:
+        if bundle in config.IGNORED_APPS:
+            continue
+        name, category = config.app_name(usage.apps, bundle)
+        is_doom = bundle in usage.doom_apps
+        usage.switches[localtime.date_of(start).isoformat()] += 1
+        usage.through = max(usage.through, end)
+        for when, secs in _split_by_hour(start, end):
+            day = when.date().isoformat()
+            usage.total[day] += secs
+            usage.by_category[day][category] += secs
+            usage.by_app[day][name] += secs
+            if when.hour in LATE_HOURS:
+                usage.late[day] += secs
+            if is_doom:
+                usage.doom[day] += secs
+                usage.doom_by_hour[day][when.hour] += secs
+    return usage
 
 
-def pick_device(con):
-    row = con.execute("""select e.device from events e left join devices d on d.device=e.device
-                         where coalesce(d.platform,2)=2 group by e.device order by max(e.ts) desc, count(*) desc limit 1""").fetchone()
-    return row[0]
+def main_device(con) -> str | None:
+    """The iPhone (platform 2 in Biome's device list; devices it doesn't list are
+    taken to be phones). With several, the one with the latest data."""
+    row = con.execute("""select e.device from events e left join devices d on d.device = e.device
+                         where coalesce(d.platform, 2) = 2
+                         group by e.device order by max(e.ts) desc, count(*) desc limit 1""").fetchone()
+    return row[0] if row else None
 
 
-def local_str(t):
-    return dt.datetime.utcfromtimestamp(t + TZ).strftime("%Y-%m-%d %H:%M")
-
-
-def split_by_hour(start, end):
-    """Yield (local_datetime_of_hour_start, seconds) chunks."""
+def _split_by_hour(start: float, end: float):
+    """Cut [start, end) at each local hour: yields (local time the piece starts, seconds)."""
     t = start
     while t < end:
-        local = dt.datetime.utcfromtimestamp(t + TZ)
-        nxt_local = local.replace(minute=0, second=0, microsecond=0) + dt.timedelta(hours=1)
-        nxt = (nxt_local - dt.datetime(1970, 1, 1)).total_seconds() - TZ
-        chunk = min(end, nxt) - t
-        yield local, chunk
-        t += chunk
+        when = localtime.local(t)
+        next_hour = localtime.to_ts(when.replace(minute=0, second=0, microsecond=0) + dt.timedelta(hours=1))
+        piece = min(end, next_hour) - t
+        yield when, piece
+        t += piece
 
 
-def day_stats(con, apps):
-    """Per-day totals for the whole history. Cheap enough to recompute per request."""
-    dev = pick_device(con)
-    sessions = con.execute("select bundle,start,end from sessions where device=? order by start", (dev,)).fetchall()
-    doom = load_doom()
-    s = {"total": defaultdict(float), "late": defaultdict(float), "pickups": defaultdict(int),
-         "doom": defaultdict(float), "doom_late": defaultdict(float),
-         "doom_hour": defaultdict(lambda: defaultdict(float)),
-         "cat": defaultdict(lambda: defaultdict(float)), "app": defaultdict(lambda: defaultdict(float)),
-         "hour": defaultdict(lambda: defaultdict(float)), "data_through": 0, "device": dev}
-    for b, st, en in sessions:
-        if b in IGNORE: continue
-        name, cat = name_cat(apps, b)
-        s["pickups"][dt.datetime.utcfromtimestamp(st + TZ).date().isoformat()] += 1
-        s["data_through"] = max(s["data_through"], en)
-        for local, secs in split_by_hour(st, en):
-            d = local.date().isoformat()
-            s["total"][d] += secs; s["cat"][d][cat] += secs; s["app"][d][name] += secs
-            s["hour"][d][local.hour] += secs
-            if local.hour in LATE_HOURS: s["late"][d] += secs
-            if b in doom:
-                s["doom"][d] += secs; s["doom_hour"][d][local.hour] += secs
-                if local.hour in LATE_HOURS: s["doom_late"][d] += secs
-    return s
-
-
-MERGE_GAP = 10      # minutes: sessions closer than this count as one stretch of use
-SLEEP_GAP = 180     # minutes: a break this long, starting 21:00-06:00, is "phone down"
-
-
-def clock(mins):
-    """Minutes since 12:00 -> "H:MM" on a 24h clock."""
-    t = (12 * 60 + int(round(mins))) % 1440
-    return f"{t // 60}:{t % 60:02d}"
-
-
-def night(con, apps, day, data_through, dev=None):
-    """The night of `day`, as a 24h window from 12:00 on `day` to 12:00 the next day.
-
-    Minutes are offsets from the window start (12:00), for drawing on a 24h dial.
-    Sessions are merged into blocks of continuous use (gaps <= MERGE_GAP).
-    "Put down" is the start of the longest break of SLEEP_GAP+ minutes that
-    begins between 21:00 and 06:00; "picked up" is when that break ends.
-    """
-    w0 = (dt.datetime.combine(day, dt.time(12)) - dt.datetime(1970, 1, 1)).total_seconds() - TZ
-    w1 = w0 + 86400
-    dev = dev or pick_device(con)
-    rows = con.execute("select bundle,start,end from sessions where device=? and end>? and start<? order by start",
-                       (dev, w0, w1)).fetchall()
-    m = lambda t: (t - w0) / 60
-    LATE = (11 * 60, 16 * 60)  # 23:00-04:00
-    doom, doom_late, late_min = load_doom(), 0.0, 0.0
-    blocks = []
-    for b, st, en in rows:
-        if b in IGNORE: continue
-        a, z = m(max(st, w0)), m(min(en, w1))
-        overlap = max(0, min(z, LATE[1]) - max(a, LATE[0]))  # totals use real sessions, not merged blocks
-        late_min += overlap
-        if b in doom: doom_late += overlap
-        if blocks and a - blocks[-1]["e"] <= MERGE_GAP:
-            blk = blocks[-1]; blk["e"] = max(blk["e"], z)
-        else:
-            blk = {"s": a, "e": z, "apps": defaultdict(float)}; blocks.append(blk)
-        blk["apps"][name_cat(apps, b)[0]] += z - a
-
-    complete = data_through >= w1
-    end_m = m(min(data_through, w1))
-
-    gaps = [(blocks[i]["e"], blocks[i + 1]["s"]) for i in range(len(blocks) - 1)]
-    if blocks: gaps.append((blocks[-1]["e"], end_m))
-    sleep = [g for g in gaps if 9 * 60 <= g[0] <= 18 * 60 and g[1] - g[0] >= SLEEP_GAP]
-    sleep = max(sleep, key=lambda g: g[1] - g[0], default=None)
-    put_down = sleep[0] if sleep else None
-    picked_up = sleep[1] if sleep and sleep[1] < end_m else None
-
-    night_blocks = [b for b in blocks if b["e"] > 9 * 60 and b["s"] < 20 * 60]
-    longest = max(night_blocks, key=lambda b: b["e"] - b["s"], default=None)
-    return {
-        "date": day.isoformat(), "complete": complete, "data_end": round(end_m, 1), "has_data": bool(blocks),
-        "blocks": [{"s": round(b["s"], 1), "e": round(b["e"], 1),
-                    "app": max(b["apps"].items(), key=lambda kv: kv[1])[0]} for b in blocks],
-        "late_min": round(late_min), "doom_late_min": round(doom_late),
-        "put_down": None if put_down is None else {"m": round(put_down, 1), "t": clock(put_down)},
-        "picked_up": None if picked_up is None else {"m": round(picked_up, 1), "t": clock(picked_up)},
-        "longest": None if longest is None else {
-            "s": clock(longest["s"]), "e": clock(longest["e"]), "min": round(longest["e"] - longest["s"]),
-            "app": max(longest["apps"].items(), key=lambda kv: kv[1])[0]},
-    }
-
-
-def last_night_day(data_through):
-    """The evening before the latest morning in the data: yesterday if data runs past 08:00."""
-    local = dt.datetime.utcfromtimestamp(data_through + TZ)
-    return local.date() - dt.timedelta(days=1 if local.hour >= 8 else 2)
-
-
-def slept_early(n, by="00:00"):
-    """True/False if the night's data says so, None if it can't tell (no or incomplete data)."""
-    if not n["has_data"]: return None
-    h, mi = map(int, by.split(":"))
-    limit = ((h * 60 + mi) - 12 * 60) % 1440      # as minutes since 12:00
-    if n["put_down"]: return n["put_down"]["m"] <= limit
-    return False if n["complete"] else None
-
-
-def week(con, monday, stats=None):
-    """One row of numbers per day for the 7 days from `monday`: doom scrolling and sleep.
-
-    stats: day_stats() output, to reuse across many weeks (the history view)."""
-    apps, cfg = load_apps(), load_habit_config()
-    s = stats or day_stats(con, apps)
-    dev = s["device"]
-    today = dt.datetime.utcfromtimestamp(dt.datetime.now(dt.timezone.utc).timestamp() + TZ).date()
-    first = min(s["total"]) if s["total"] else None
-    through = dt.datetime.utcfromtimestamp(s["data_through"] + TZ).date() if s["data_through"] else None
+def week(con, monday: dt.date, usage: Usage | None = None) -> dict:
+    """Doom scrolling and sleep for the 7 days from `monday`. Pass `usage` to reuse
+    it across many weeks (the progress view does)."""
+    usage = usage or load_usage(con)
+    by = config.slept_early_by()
+    today = localtime.today()
+    first = min(usage.total, default=None)                     # first day with data
+    last = localtime.date_of(usage.through) if usage.through else None
     days = []
     for i in range(7):
-        d = monday + dt.timedelta(i); iso = d.isoformat()
-        covered = first is not None and first <= iso and d <= through
-        n = night(con, apps, d, s["data_through"], dev) if covered else None
+        day = monday + dt.timedelta(days=i)
+        iso = day.isoformat()
+        has_data = first is not None and first <= iso and day <= last
+        night = nights.night(con, usage, day) if has_data else None
         days.append({
-            "date": iso, "future": d > today, "has_data": covered,
-            "partial": covered and (iso == first or d == through),
-            "doom_min": round(s["doom"][iso] / 60) if covered else None,
-            # the night of this day, 23:00-04:00; unknown until data reaches 23:00
-            "doom_late_min": n["doom_late_min"] if n and n["data_end"] >= 11 * 60 else None,
-            "total_min": round(s["total"][iso] / 60) if covered else None,
-            "put_down": n["put_down"]["t"] if n and n["put_down"] else None,
-            "slept_early": slept_early(n, cfg.get("slept_early_by", "00:00")) if n else None,
+            "date": iso,
+            "future": day > today,
+            "partial": has_data and (iso == first or day == last),   # data starts or ends mid-day
+            "doom_min": round(usage.doom[iso] / 60) if has_data else None,
+            # this day's night, 23:00-04:00; unknown until the data reaches 23:00
+            "doom_late_min": night["doom_late_min"] if night and night["data_end"] >= nights.LATE[0] else None,
+            "put_down": night["put_down"]["t"] if night and night["put_down"] else None,
+            "slept_early": nights.slept_early(night, by) if night else None,
         })
     return {"start": monday.isoformat(), "today": today.isoformat(),
-            "data_through": local_str(s["data_through"]) if s["data_through"] else None,
-            "slept_early_by": cfg.get("slept_early_by", "00:00"), "days": days}
+            "data_through": localtime.stamp(usage.through) if usage.through else None,
+            "slept_early_by": by, "days": days}
 
 
-def compute(con, start=None, end=None):
-    """Everything the dashboard shows for [start, end] (ISO dates, inclusive).
+def summary(con, start: str | None = None, end: str | None = None) -> dict:
+    """The phone details page for [start, end] (ISO dates, inclusive), compared with
+    the same number of days before it. Defaults to the last 28 full days.
 
-    Defaults to the last 28 full days. The first and last days of the data are
-    partial (data starts/ends mid-day): they're shown in the chart but left out
-    of every average and comparison.
+    The first and last days of the data are partial (they start or end mid-day):
+    they're drawn in the chart but left out of every average.
     """
-    apps = load_apps()
-    s = day_stats(con, apps)
-    if not s["total"]:
+    usage = load_usage(con)
+    if not usage.total:
         return {"empty": True}
 
-    days = sorted(s["total"])
-    first, last = dt.date.fromisoformat(days[0]), dt.date.fromisoformat(days[-1])
-    all_days = [(first + dt.timedelta(i)).isoformat() for i in range((last - first).days + 1)]
+    all_days = _days_between(min(usage.total), max(usage.total))
     partial = {all_days[0], all_days[-1]} if len(all_days) > 2 else set()
     full_days = [d for d in all_days if d not in partial]
     last_full = full_days[-1] if full_days else all_days[-1]
 
     end = min(end or last_full, all_days[-1])
-    start = start or (dt.date.fromisoformat(end) - dt.timedelta(DEFAULT_DAYS - 1)).isoformat()
-    start = max(start, all_days[0])
-    if start > end: start = end
-    sel = [d for d in full_days if start <= d <= end]
-    # chart shows the range, plus the partial last day if the range runs up to it
+    start = max(start or _shift(end, -(DEFAULT_DAYS - 1)), all_days[0])
+    start = min(start, end)
+    chosen = [d for d in full_days if start <= d <= end]
+    before = [d for d in full_days if _shift(start, -(len(chosen) or 1)) <= d < start]
+    # the chart also shows the partial last day when the range runs up to it
     chart_end = all_days[-1] if end >= last_full else end
-    chart = [d for d in all_days if start <= d <= chart_end]
-    n = len(sel)
-    prev_start = (dt.date.fromisoformat(start) - dt.timedelta(n or 1)).isoformat()
-    prev = [d for d in full_days if prev_start <= d < start]
 
-    def avg(key, ds, scale=60):
-        return round(sum(s[key][d] for d in ds) / scale / len(ds)) if ds else None
+    def avg(values: dict, days: list, unit=60):
+        return round(sum(values[d] for d in days) / unit / len(days)) if days else None
 
-    def top_apps(ds, k=10):
-        agg = defaultdict(float)
-        for d in ds:
-            for a, v in s["app"][d].items(): agg[a] += v
-        cats = {nm: c for nm, c in apps.values()}
-        return [{"name": a, "cat": cats.get(a, "Other"), "min": round(v / 60 / max(len(ds), 1))}
-                for a, v in sorted(agg.items(), key=lambda x: -x[1])[:k]]
-
-    heat = [[0.0] * 24 for _ in range(7)]      # doom scrolling only
-    for d in sel:
-        w = dt.date.fromisoformat(d).weekday()
-        for h, v in s["doom_hour"][d].items(): heat[w][h] += v
-    weeks = max(n / 7, 1)
-    heatmap = [[round(v / 60 / weeks) for v in row] for row in heat]
-
-    months = defaultdict(list)
-    for d in full_days: months[d[:7]].append(d)
-    monthly = [{"month": m, "days": len(ds), "avg_total": avg("total", ds), "avg_late": avg("late", ds),
-                "avg_pickups": avg("pickups", ds, 1), "top_app": (top_apps(ds, 1) or [{"name": "-"}])[0]["name"]}
-               for m, ds in sorted(months.items())]
+    by_month = defaultdict(list)
+    for d in full_days:
+        by_month[d[:7]].append(d)
 
     return {
-        "generated": local_str(dt.datetime.now(dt.timezone.utc).timestamp()),
-        "data_through": local_str(s["data_through"]),
-        "available": [all_days[0], all_days[-1]], "last_full": last_full,
-        "range": [start, end], "days": n,
-        "daily": [{"date": d, "total": round(s["total"][d] / 60), "late": round(s["late"][d] / 60),
-                   "pickups": s["pickups"][d], "partial": d in partial,
-                   "cats": {c: round(v / 60) for c, v in s["cat"][d].items()}} for d in chart],
-        "avg": avg("total", sel), "avg_prev": avg("total", prev),
-        "doom": avg("doom", sel), "doom_prev": avg("doom", prev),
-        "late": avg("late", sel), "late_prev": avg("late", prev),
-        "pickups": avg("pickups", sel, 1), "pickups_prev": avg("pickups", prev, 1),
-        "apps": top_apps(sel), "heatmap": heatmap, "monthly": monthly,
-        "night": night(con, apps, last_night_day(s["data_through"]), s["data_through"]),
+        "data_through": localtime.stamp(usage.through),
+        "available": [all_days[0], all_days[-1]],
+        "last_full": last_full,
+        "range": [start, end],
+        "days": len(chosen),
+        "daily": [{"date": d, "total": round(usage.total[d] / 60), "late": round(usage.late[d] / 60),
+                   "pickups": usage.switches[d], "partial": d in partial,
+                   "cats": {c: round(v / 60) for c, v in usage.by_category[d].items()}}
+                  for d in all_days if start <= d <= chart_end],
+        "avg": avg(usage.total, chosen), "avg_prev": avg(usage.total, before),
+        "doom": avg(usage.doom, chosen), "doom_prev": avg(usage.doom, before),
+        "late": avg(usage.late, chosen), "late_prev": avg(usage.late, before),
+        "pickups": avg(usage.switches, chosen, unit=1),
+        "apps": _top_apps(usage, chosen),
+        "heatmap": _doom_heatmap(usage, chosen),
+        "monthly": [{"month": m, "days": len(ds), "avg_total": avg(usage.total, ds),
+                     "avg_late": avg(usage.late, ds), "avg_pickups": avg(usage.switches, ds, unit=1),
+                     "top_app": (_top_apps(usage, ds, 1) or [{"name": "-"}])[0]["name"]}
+                    for m, ds in sorted(by_month.items())],
     }
 
+
+def _top_apps(usage: Usage, days: list, n=10) -> list:
+    """The n apps with the most time, as average minutes a day."""
+    seconds = defaultdict(float)
+    for d in days:
+        for name, v in usage.by_app[d].items():
+            seconds[name] += v
+    category = {name: cat for name, cat in usage.apps.values()}
+    top = sorted(seconds.items(), key=lambda kv: -kv[1])[:n]
+    return [{"name": name, "cat": category.get(name, "Other"), "min": round(v / 60 / max(len(days), 1))}
+            for name, v in top]
+
+
+def _doom_heatmap(usage: Usage, days: list) -> list:
+    """[weekday Mon-Sun][hour 0-23]: average minutes of doom scrolling a week."""
+    grid = [[0.0] * 24 for _ in range(7)]
+    for d in days:
+        weekday = dt.date.fromisoformat(d).weekday()
+        for hour, v in usage.doom_by_hour[d].items():
+            grid[weekday][hour] += v
+    weeks = max(len(days) / 7, 1)
+    return [[round(v / 60 / weeks) for v in row] for row in grid]
+
+
+def _shift(iso: str, days: int) -> str:
+    return (dt.date.fromisoformat(iso) + dt.timedelta(days=days)).isoformat()
+
+
+def _days_between(first: str, last: str) -> list[str]:
+    a, b = dt.date.fromisoformat(first), dt.date.fromisoformat(last)
+    return [(a + dt.timedelta(days=i)).isoformat() for i in range((b - a).days + 1)]
