@@ -1,9 +1,10 @@
 import { Layout } from "../components/Layout";
+import { ProgressSection } from "../progress/ProgressSection";
 
 export function HomePage() {
   return (
     <Layout>
-      <p>Progress and this week are coming next.</p>
+      <ProgressSection />
     </Layout>
   );
 }
