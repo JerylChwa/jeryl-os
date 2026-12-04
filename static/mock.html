@@ -7,8 +7,7 @@
 <!--
   DESIGN MOCK, not the app. Every number on this page is made up.
   Direction: a quiet paper page (one ink colour, lots of space) with a few
-  hand-made objects on it: a strip of washi tape, sticky notes, ballpoint notes
-  in the margin. "lights off" swaps the paper for the After Hours night palette.
+  hand-made objects on it: sticky notes and ballpoint notes in the margin. "lights off" swaps the paper for the After Hours night palette.
 -->
 <style>
 @font-face{font-family:"Hanken Grotesk";src:url(fonts/hanken-grotesk.woff2) format("woff2");font-weight:100 900;font-display:swap}
@@ -27,7 +26,6 @@
   --leaf:#2F9E6E;         /* done; the only "data" colour besides doom */
   --highlighter:#F7C64A;  /* doom scrolling, like a highlighter pen */
   --pen:#2546D6;          /* ballpoint notes in the margin */
-  --tape:#F6DF7E;
   --note-yellow:#FCEFA4;--note-pink:#F8D3DF;--note-blue:#D2E3FA;
   --note-green:#D3EFDC;--note-lilac:#E4DAF6;--note-peach:#FBDCC3;
   --shadow:0 10px 18px -10px rgba(20,20,40,.35);
@@ -40,7 +38,7 @@
 /* lights off: the After Hours palette */
 body.dark{
   --paper:#1C2140;--ink:#E6E8F2;--pencil:#8A90B0;--rule:#2A3058;--tile:#262C52;
-  --leaf:#7FC8A9;--highlighter:#F2A541;--pen:#9DB8D9;--tape:#B8923F;
+  --leaf:#7FC8A9;--highlighter:#F2A541;--pen:#9DB8D9;
   --note-yellow:#4A4630;--note-pink:#4A3244;--note-blue:#2E3E62;
   --note-green:#2D4A44;--note-lilac:#3C3462;--note-peach:#4E3A34;
   --shadow:0 10px 18px -10px rgba(0,0,0,.6);
@@ -61,16 +59,6 @@ a:hover,.link:hover{text-decoration-color:currentColor}
 h2{font:italic 400 40px/1 var(--serif);letter-spacing:-.01em;margin:0}
 .section{margin-top:96px}
 .section-head{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:20px}
-
-/* ---------- washi tape marquee ---------- */
-.tape{position:relative;margin:28px -40px 0;transform:rotate(-1.2deg);background:var(--tape);
-  overflow:hidden;white-space:nowrap;padding:8px 0;opacity:.95}
-.tape::before,.tape::after{content:"";position:absolute;top:0;bottom:0;width:10px;background:
-  repeating-linear-gradient(0deg,transparent 0 4px,var(--paper) 4px 6px);opacity:.6}
-.tape::before{left:0}.tape::after{right:0}
-.tape-track{display:inline-block;font:600 24px/1 var(--hand);color:var(--ink);animation:scroll 60s linear infinite}
-.tape-track span{margin:0 22px}
-@keyframes scroll{to{transform:translateX(-50%)}}
 
 /* ---------- header ---------- */
 .top{display:flex;justify-content:space-between;align-items:flex-start;margin-top:56px}
@@ -174,8 +162,8 @@ h2{font:italic 400 40px/1 var(--serif);letter-spacing:-.01em;margin:0}
 footer{margin-top:96px;padding-top:20px;border-top:1px solid var(--rule);display:flex;justify-content:space-between;
   font-size:13px;color:var(--pencil)}
 
-/* boring mode: no tape, no notes at an angle, no pen, no handwriting */
-body.boring .tape,body.boring .pen{display:none}
+/* boring mode: no notes at an angle, no pen, no handwriting */
+body.boring .pen{display:none}
 body.boring .note{transform:none!important;font-family:var(--sans);box-shadow:none;border:1px solid var(--rule);background:none!important}
 body.boring .note::before{display:none}
 body.boring .note h3,body.boring .note p,body.boring .note small{font-family:var(--sans);font-size:15px}
@@ -185,10 +173,8 @@ body.boring .note .big{font-family:var(--sans);font-size:24px}
 </head>
 <body>
 
-<div class="tape" aria-hidden="true"><div class="tape-track" id="tape"></div></div>
-
 <div class="page">
-  <header class="top">
+  <header class="top" style="margin-top:72px">
     <div class="brand"><b>jeryl-os</b><small>a habit tracker that tells on me</small></div>
     <div class="switches">
       <button class="switch" id="boring" aria-pressed="false">boring mode <i></i></button>
@@ -269,12 +255,6 @@ function level(day) {
   if (done >= expected) return 4;
   return Math.min(3, Math.ceil((4 * done) / expected));
 }
-
-// ---------- tape ----------
-const tapeText = ["phone down at 3:46am on tuesday", "2h 50m of doom a day", "coded 4 of 5 days",
-  "gym 2 of 4", "zero runs. again.", "read 3 nights in a row"];
-document.getElementById("tape").innerHTML =
-  [...tapeText, ...tapeText].map(t => `<span>${t}</span><span>✎</span>`).join("");
 
 // ---------- progress: month calendar or year grid ----------
 function monthView() {
