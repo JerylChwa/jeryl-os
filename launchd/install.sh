@@ -70,6 +70,13 @@ if [[ ! -x "$REPO/.venv/bin/python" ]]; then
 fi
 "$REPO/.venv/bin/pip" install -q -r "$REPO/requirements.txt"
 
+# 4b. Front end (React, frontend/): build it once; the server serves frontend/dist.
+if command -v npm >/dev/null 2>&1; then
+  (cd "$REPO/frontend" && npm ci --silent && npm run --silent build)
+else
+  echo "npm not found: install Node.js 22+, then run 'npm ci && npm run build' in frontend/"
+fi
+
 # 5. Server agent: always running, restarted if it exits.
 cat > "$SERVER_PLIST" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
