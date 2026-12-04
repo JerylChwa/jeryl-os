@@ -126,7 +126,7 @@ All state lives in one SQLite file:
 | `devices` | device ID, OS build, platform | updated on every parse |
 | `files` | source files already parsed | updated on every parse |
 | `ingest_runs` | one row per parse run | append-only |
-| `habits` | habit list: name, kind (manual or auto), source of an auto habit (`phone`, `github`), order, created, archived | edited from the page; never rebuilt |
+| `habits` | habit list: name, source of an automatic habit (`phone`, `github`; empty when ticked by hand), order, created, archived. (The old `kind` column is still written but no longer read.) | edited from the page; never rebuilt |
 | `habit_targets` | `(habit, week_start) → per_week`: weekly target from that week on | edited from the page; never rebuilt |
 | `habit_log` | `(date, habit, done)` habit ticks | written by the API; never rebuilt |
 | `evidence` | `(source, ref) → date, time, detail`: things that happened, e.g. a push to GitHub | append-only |
@@ -136,20 +136,35 @@ All state lives in one SQLite file:
 
 ### 5. Server and API: `server.py`
 
-A FastAPI application served by uvicorn on `127.0.0.1:8765`. It serves the pages and a JSON API from the same process and port:
+A FastAPI application served by uvicorn on `127.0.0.1:8765`. It serves the pages and a JSON API from the same process and port. `server.py` itself is only the HTTP layer (routes, input checks, security); each job has its own module:
+
+| Module | Job |
+|---|---|
+| `config.py` | where files live; reading `apps.json`, `habits.json`, `sources.json` |
+| `localtime.py` | the one time zone (UTC+8) and date helpers |
+| `db.py` | opening `screentime.db`; creating the habit tables at startup |
+| `metrics.py` | phone use per day (`load_usage`), the week's phone rows, the details summary |
+| `nights.py` | one night: blocks of use, put down, picked up, slept early |
+| `habits.py` | habit storage and edits |
+| `progress.py` | habit results per day and week, hit rates |
+| `github.py` | pushes as evidence for Coding |
+| `jobs.py` | refresh (fetch, parse, GitHub) and the hourly loop (backups, GitHub after noon) |
+
+Routes:
 
 | Method and path | Purpose |
 |---|---|
 | `GET /` | the main page: progress, this week, last night (`frontend/dist/index.html`) |
 | `GET /details` | the phone details page (the same `index.html`; the app's router picks the page) |
-| `GET /api/week?start=` | one Monday–Sunday week: doom scrolling, sleep, habit list and ticks (`metrics.week`) |
-| `GET /api/summary?start=&end=` | phone details for a date range (`metrics.compute`) |
+| `GET /api/week?start=` | one Monday–Sunday week: doom scrolling, sleep, habit list and ticks (`metrics.week`, `progress.for_week`) |
+| `GET /api/night?date=` | one night, noon to noon: phone use, put down, picked up; last night by default (`nights.night`) |
+| `GET /api/summary?start=&end=` | phone details for a date range (`metrics.summary`) |
 | `GET /api/habits` | all habits, archived included, with current targets |
 | `POST /api/habits` | add a habit, body `{"label": "Read", "per_week": 7}` |
 | `PATCH /api/habits/{habit}` | rename, change target, archive or restore: `{"label"?, "per_week"?, "archived"?}` |
 | `POST /api/habits/order` | set display order, body `{"ids": [...]}` |
 | `PUT /api/habits/{date}/{habit}` | tick or untick a habit, body `{"done": true}` |
-| `GET /api/history?days=&end=` | habit results per day and per-habit hit rates, for the progress view (`habits.history`) |
+| `GET /api/history?days=&end=` | habit results per day and per-habit hit rates, for the progress view (`progress.history`) |
 | `POST /api/refresh` | run the fetch agent, wait for it, then parse new files; also checks GitHub |
 | `POST /api/sources/check?force=` | ask GitHub for new pushes; skipped if today already has one or the last try was under 10 minutes ago, unless `force=true` |
 | `GET /docs`, `GET /redoc` | interactive API documentation (Swagger UI, ReDoc) |
@@ -158,9 +173,9 @@ The built scripts, styles and fonts are served as files under `/assets` (from `f
 
 **Computation** (`metrics.py`) works on the `sessions` table at request time. It splits sessions into hourly buckets in local time, then aggregates them per day: total time, doom scrolling (apps listed under `_doom` in `apps.json`), time between 23:00 and 04:00, app switches, categories, apps and a weekday × hour grid of doom scrolling. The first and last days of the data are partial, so they are drawn in the chart but excluded from averages.
 
-**Nights.** A night runs from 12:00 to 12:00 the next day. Sessions less than 10 minutes apart are merged into blocks. The phone-down time is the start of the longest gap of 3 hours or more that begins between 21:00 and 06:00. "Slept early" means that time is at or before `slept_early_by` in `habits.json` (default midnight).
+**Nights** (`nights.py`). A night runs from 12:00 to 12:00 the next day. Sessions less than 10 minutes apart are merged into blocks. The phone-down time is the start of the longest gap of 3 hours or more that begins between 21:00 and 06:00. "Slept early" means that time is at or before `slept_early_by` in `habits.json` (default midnight).
 
-**Habits** (`habits.py`). Every habit has a weekly target from 1 to 7 times (7 means every day); a week is hit when ticks reach the target. Targets are stored with the week they start from, so changing one never rewrites past weeks. A habit added mid-week only counts the days since it was added, with its target scaled down to match. Archiving hides a habit from that week on and keeps its ticks. `auto` habits fill themselves in and cannot be ticked: "Slept early" from the phone data, "Coding" from GitHub pushes (below). For a GitHub habit, a day is a miss only once GitHub has been checked on or after it; before that it shows as unknown. Ticks made by hand before a habit became automatic are kept and shown as self-reported, but don't count. Re-computing on every request takes milliseconds at this data volume and avoids keeping a cache in sync.
+**Habits** (`habits.py`, results in `progress.py`). Every habit has a weekly target from 1 to 7 times (7 means every day); a week is hit when ticks reach the target. Targets are stored with the week they start from, so changing one never rewrites past weeks. A habit added mid-week only counts the days since it was added, with its target scaled down to match. Archiving hides a habit from that week on and keeps its ticks. Habits with a source fill themselves in and cannot be ticked: "Slept early" from the phone data, "Coding" from GitHub pushes (below). For a GitHub habit, a day is a miss only once GitHub has been checked on or after it; before that it shows as unknown. Ticks made by hand before a habit became automatic are kept and shown as self-reported, but don't count. Re-computing on every request takes milliseconds at this data volume and avoids keeping a cache in sync.
 
 #### Evidence sources: `github.py`
 
@@ -170,13 +185,18 @@ Checks run when the main page opens (unless today already has a push, or the las
 
 The account-wide events feed (`GET /users/{user}/events`) looks like the obvious source but was tested and missed most pushes, so it isn't used.
 
-**Security.** The server is local-only, but other websites open in the same browser can still try to reach it. Two checks guard against that:
+**Security.** The server is local-only, but other websites open in the same browser can still try to reach it:
 
 | Threat | Mitigation |
 |---|---|
 | Network access | binds to `127.0.0.1`, so it is unreachable from other machines |
 | DNS rebinding (a website points its domain at 127.0.0.1 to read local servers) | `TrustedHostMiddleware`: only `Host: 127.0.0.1` / `localhost` is accepted |
-| Cross-site writes (a website submits requests to the local API) | POST/PUT/DELETE with a foreign `Origin` header are rejected with 403 |
+| Cross-site writes (a website submits requests to the local API) | writes with a foreign `Origin`, or that the browser marks cross-site or same-site (`Sec-Fetch-Site`), are rejected with 403 |
+| Click-jacking (a website shows the page in a frame and tricks clicks) | `X-Frame-Options: DENY` and CSP `frame-ancestors 'none'` |
+| Injected scripts | the pages' Content-Security-Policy only allows scripts, styles and fonts from this server; React escapes all text |
+| SQL injection | every query uses parameters |
+
+The GitHub token is only read from `sources.json` (git-ignored, `chmod 600`) and only sent to `api.github.com`.
 
 ### 6. Front end: `frontend/`
 
@@ -192,7 +212,7 @@ Browser                                    server.py  (one process, port 8765)
    │ ─────────────────────────────────────────▶ │ /assets       frontend/dist/assets
    │                                            │
    │ fetch("/api/week?start=…")                 │
-   │ ─────────────────────────────────────────▶ │ week()        metrics.week + habit_log
+   │ ─────────────────────────────────────────▶ │ week()        metrics.week + progress.for_week
    │ ◀────────────────────────────────── JSON ─ │
    │                                            │
    │ PUT /api/habits/{date}/{habit} on click    │
@@ -306,6 +326,7 @@ cp sources.example.json sources.json && chmod 600 sources.json   # paste the tok
 | Change which apps count as doom scrolling | edit `_doom` in `apps.json`, then reload |
 | Rebuild after front-end changes | `cd frontend && npm run build`, then reload |
 | Restart after Python changes | `launchctl kickstart -k gui/$(id -u)/local.jeryl-os.server` |
+| Run the tests | `.venv/bin/python -m unittest discover tests` and `cd frontend && npm test` |
 | Logs | `logs/fetch.log`, `logs/server.log` |
 | Uninstall agents | `./launchd/install.sh uninstall` |
 
@@ -322,12 +343,19 @@ cp sources.example.json sources.json && chmod 600 sources.json   # paste the tok
 ## Project layout
 
 ```
-server.py                 FastAPI app: page, API, refresh, backup thread
-metrics.py                week(), night(), compute(): figures for the pages
-habits.py                 habit storage, weekly targets and progress
+server.py                 FastAPI app: routes, input checks, security
+config.py                 file locations and settings files
+localtime.py              the time zone and date helpers
+db.py                     opening the database, creating habit tables
+metrics.py                phone use per day, week rows, details summary
+nights.py                 one night: put down, picked up, slept early
+habits.py                 habit storage and edits
+progress.py               habit results per day and week, hit rates
 github.py                 Coding habit evidence: your pushes, from GitHub
+jobs.py                   refresh, and the hourly backup and GitHub loop
 parse_biome.py            SEGB/protobuf parser → events, sessions
 backup.py                 daily gzip snapshots of screentime.db
+tests/                    Python tests (unittest; made-up data, in-memory databases)
 frontend/                 React + TypeScript front end (Vite), built to frontend/dist
   src/api/                typed API responses and data hooks
   src/components/         page frame and small shared components
@@ -356,7 +384,7 @@ CLAUDE.md                 rules for contributors and AI assistants
 ## Limitations
 
 - **Sync latency and gaps.** The iPhone appears to sync Biome data in 128 KB segments, so the newest hours can arrive up to about a day late. Whole segments have also been seen missing, leaving gaps of several hours. Totals for affected days are understated. The macOS Screen Time UI reads a different, fresher store, which has not been decoded.
-- **Reverse-engineered format.** One record header field is still unknown, and an iOS update could change the format without notice. There are no parser tests yet.
+- **Reverse-engineered format.** One record header field is still unknown, and an iOS update could change the format without notice. Tests (`tests/test_parse_biome.py`) build files to the documented layout, so they catch regressions in the parser but not format changes on Apple's side.
 - **Approximate sessions.** Validation against the Screen Time UI matched within a few minutes per hour where data was present. The pairing rules (dropping unmatched focus events, the 4-hour cap) are heuristics.
 - **"App switches" are not pickups.** They count every focus change.
 - **Retention.** Biome keeps about 28 days. The daily fetch covers this provided the Mac is awake and logged in at least every few weeks.

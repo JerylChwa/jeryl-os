@@ -18,7 +18,16 @@ git diff --stat origin/main...HEAD
 Note every behaviour change in these commits: new or removed routes, files, tables,
 config keys, pages, commands, setup steps, limitations.
 
-## 2. Mechanical doc check
+## 2. Tests
+
+```bash
+.venv/bin/python -m unittest discover tests
+(cd frontend && npm test && npm run build)
+```
+
+Both must pass (the build includes the TypeScript type check). Fix failures before going on.
+
+## 3. Mechanical doc check
 
 ```bash
 python3 .claude/skills/pre-push/check_docs.py
@@ -29,7 +38,7 @@ environment variables, the Project layout block, and file names mentioned in
 README.md, CLAUDE.md and `.claude/skills/*.md`. Fix everything it reports. If it
 reports a false positive, improve the script rather than ignoring it.
 
-## 3. Read for meaning
+## 4. Read for meaning
 
 The script can't tell whether prose is still true. Using the list from step 1,
 re-read the README sections each change touches and fix what's stale:
@@ -45,18 +54,18 @@ Keep the README's style: plain, professional, short sentences, tables and simple
 ASCII diagrams. Describe the system, not the history ("habits have weekly targets",
 not "we changed habits to have…").
 
-## 4. Commit doc fixes separately
+## 5. Commit doc fixes separately
 
 One commit, e.g. `Bring README up to date`, separate from code commits. The git hooks
 run as usual; never use `--no-verify` (see CLAUDE.md).
 
-## 5. Privacy
+## 6. Privacy
 
 Docs must not contain the owner's real app names, usage numbers, dates of activity,
 device IDs, email or absolute home paths. Example data is made up. The pre-push hook
 re-scans every outgoing commit, but check your own doc edits too.
 
-## 6. Push the branch and open a PR
+## 7. Push the branch and open a PR
 
 Work happens on a branch, one per request (see "Workflow" in CLAUDE.md). Push that
 branch and open a pull request against `main` with `gh pr create`: what changed,
