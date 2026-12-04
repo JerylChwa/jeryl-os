@@ -1,30 +1,59 @@
-"""jeryl-os local server: the dashboard page plus a small JSON API over screentime.db.
+"""jeryl-os local server: the web app and its JSON API, on http://127.0.0.1:8765.
 
-    .venv/bin/python server.py          # http://127.0.0.1:8765
-Kept running by launchd (see launchd/install.sh). Listens on 127.0.0.1 only.
+    .venv/bin/python server.py
+
+launchd keeps it running (see launchd/install.sh). The work lives elsewhere:
+metrics.py and nights.py (phone numbers), habits.py and progress.py (habits),
+github.py (pushes), jobs.py (refresh, hourly backups). This file is the HTTP
+layer: routes, input checks, and the security rules below.
+
+Interactive API docs: /docs and /redoc.
 """
-import datetime as dt, os, sqlite3, subprocess, sys, threading, time
+import datetime as dt
+import os
+import sqlite3
+import threading
+from contextlib import asynccontextmanager
+from typing import Annotated
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-import backup
-import github
+import config
+import db
 import habits
-import metrics as bd
+import jobs
+import localtime
+import metrics
+import nights
+import progress
+import github
 
-HERE = os.path.dirname(os.path.abspath(__file__))
 PORT = int(os.environ.get("JERYL_OS_PORT", "8765"))
-FETCH_JOB = f"gui/{os.getuid()}/local.jeryl-os.fetch"
 LOCAL_HOSTS = ["127.0.0.1", "localhost"]
+OWN_ORIGINS = {f"http://{host}:{PORT}" for host in LOCAL_HOSTS}
+DIST = os.path.join(config.HERE, "frontend", "dist")      # the built front end (npm run build)
 
-# API docs: Swagger UI at /docs, ReDoc at /redoc (local only, like everything else).
-app = FastAPI(title="jeryl-os", description="Local API over screentime.db: dashboard numbers, habits, refresh.")
 
-# Only answer requests addressed to this machine by name. Blocks DNS-rebinding,
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    con = db.connect()
+    try:
+        db.init(con)
+    finally:
+        con.close()
+    threading.Thread(target=jobs.hourly, daemon=True).start()
+    yield
+
+
+app = FastAPI(title="jeryl-os", description="Local API: phone use, habits, refresh.", lifespan=lifespan)
+
+
+# ---- security -------------------------------------------------------------
+# Only answer requests addressed to this machine by name. Stops DNS rebinding,
 # where a website points its own domain at 127.0.0.1 to read local servers.
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=LOCAL_HOSTS)
 
@@ -34,274 +63,176 @@ async def same_origin_writes(request: Request, call_next):
     """Refuse changes (POST/PUT/DELETE) sent by other websites in your browser."""
     if request.method not in ("GET", "HEAD", "OPTIONS"):
         origin = request.headers.get("origin")
-        if origin and origin not in {f"http://{h}:{PORT}" for h in LOCAL_HOSTS}:
+        if origin and origin not in OWN_ORIGINS:
             return JSONResponse({"detail": "cross-origin request refused"}, status_code=403)
     return await call_next(request)
 
 
-# The front end (React, frontend/) is built to frontend/dist: index.html plus
-# hashed scripts, styles and fonts under assets/.
-DIST = os.path.join(HERE, "frontend", "dist")
-os.makedirs(os.path.join(DIST, "assets"), exist_ok=True)   # so the mount works before the first build
-app.mount("/assets", StaticFiles(directory=os.path.join(DIST, "assets")), name="assets")
-
-
-def db():
-    return sqlite3.connect(bd.DB, timeout=10)
-
-
-def today():
-    return dt.datetime.utcfromtimestamp(time.time() + bd.TZ).date().isoformat()
-
-
-def init_db():
-    """Habits and ticks live next to the screen time data. Unlike the Biome-derived
-    tables they can't be regenerated, so they're never dropped or rebuilt."""
-    con = db()
+# ---- database and errors --------------------------------------------------
+def open_db():
+    con = db.connect()
     try:
-        habits.init(con, dt.date.fromisoformat(today()))
+        yield con
     finally:
         con.close()
 
 
-init_db()
+DB = Annotated[sqlite3.Connection, Depends(open_db)]
 
 
-def iso_date(v, name):
-    if v is None: return None
+@app.exception_handler(habits.UnknownHabit)
+async def unknown_habit(request: Request, e: habits.UnknownHabit):
+    return JSONResponse({"detail": f"unknown habit {e}"}, status_code=404)
+
+
+@app.exception_handler(habits.NotAllowed)
+async def not_allowed(request: Request, e: habits.NotAllowed):
+    return JSONResponse({"detail": str(e)}, status_code=400)
+
+
+def parse_date(value: str | None, name: str) -> dt.date | None:
+    if value is None:
+        return None
     try:
-        return dt.date.fromisoformat(v).isoformat()
+        return dt.date.fromisoformat(value)
     except ValueError:
         raise HTTPException(400, f"{name} must be YYYY-MM-DD")
 
 
+# ---- pages ----------------------------------------------------------------
 @app.get("/", include_in_schema=False)
 @app.get("/details", include_in_schema=False)
 def page():
-    """Both pages are the same app; its router picks the page from the path."""
+    """Both pages are the same app; its router picks the page from the address."""
     index = os.path.join(DIST, "index.html")
     if not os.path.exists(index):
         raise HTTPException(404, "front end not built: run `npm ci && npm run build` in frontend/")
     return FileResponse(index, headers={"Cache-Control": "no-cache"})
 
 
-@app.get("/api/summary")
-def summary(start: str | None = None, end: str | None = None):
-    """Everything the dashboard shows for [start, end] (YYYY-MM-DD, inclusive).
-    Defaults to the last 28 full days."""
-    con = db()
-    try:
-        return bd.compute(con, iso_date(start, "start"), iso_date(end, "end"))
-    finally:
-        con.close()
+os.makedirs(os.path.join(DIST, "assets"), exist_ok=True)    # so this works before the first build
+app.mount("/assets", StaticFiles(directory=os.path.join(DIST, "assets")), name="assets")
 
 
+# ---- phone ----------------------------------------------------------------
 @app.get("/api/week")
-def week(start: str | None = None):
-    """Doom scrolling, sleep and habit ticks for the week (Mon-Sun) containing `start`.
-    Defaults to the current week."""
-    d = dt.date.fromisoformat(iso_date(start, "start") or today())
-    monday = d - dt.timedelta(days=d.weekday())
-    con = db()
-    try:
-        out = bd.week(con, monday)
-        out["habits"] = habits.for_week(con, monday, out["days"])
-        out["sources"] = {"github": github.status(con)}
-    finally:
-        con.close()
+def week(con: DB, start: str | None = None):
+    """Doom scrolling, sleep and habits for the week (Monday to Sunday) containing
+    `start`; this week by default."""
+    monday = localtime.monday_of(parse_date(start, "start") or localtime.today())
+    out = metrics.week(con, monday)
+    out["habits"] = progress.for_week(con, monday, out["days"])
+    out["sources"] = {"github": github.status(con)}
     return out
 
 
-@app.get("/api/history")
-def history(days: int = 365, end: str | None = None):
-    """Habit results per day for the `days` days up to `end` (default today),
-    for the month/year view."""
-    if not 1 <= days <= 800:
-        raise HTTPException(400, "days must be 1-800")
-    last = dt.date.fromisoformat(iso_date(end, "end") or today())
-    first = last - dt.timedelta(days=days - 1)
-    con = db()
-    try:
-        stats = bd.day_stats(con, bd.load_apps())
-        out = habits.history(con, first, last, lambda mon: bd.week(con, mon, stats)["days"])
-    finally:
-        con.close()
-    out.update(start=first.isoformat(), end=last.isoformat(), today=today())
-    return out
+@app.get("/api/night")
+def night(con: DB, date: str | None = None):
+    """One night, noon to noon: phone use, put down, picked up. Last night by default."""
+    usage = metrics.load_usage(con)
+    if not usage.through:
+        return None
+    return nights.night(con, usage, parse_date(date, "date") or nights.last_night(usage.through))
 
 
-# ---- habits ----
-class Tick(BaseModel):
-    done: bool
+@app.get("/api/summary")
+def summary(con: DB, start: str | None = None, end: str | None = None):
+    """The phone details page for [start, end] (inclusive); the last 28 full days by default."""
+    start_day, end_day = parse_date(start, "start"), parse_date(end, "end")
+    return metrics.summary(con, start_day and start_day.isoformat(), end_day and end_day.isoformat())
+
+
+# ---- habits ---------------------------------------------------------------
+Label = Annotated[str, Field(min_length=1, max_length=40)]
+PerWeek = Annotated[int, Field(ge=1, le=7, description="times a week; 7 = every day")]
 
 
 class NewHabit(BaseModel):
-    label: str = Field(min_length=1, max_length=40)
-    per_week: int = Field(ge=1, le=7, description="times a week; 7 = every day")
+    label: Label
+    per_week: PerWeek
 
 
 class HabitChange(BaseModel):
-    label: str | None = Field(None, min_length=1, max_length=40)
-    per_week: int | None = Field(None, ge=1, le=7, description="applies from this week on")
+    label: Label | None = None
+    per_week: PerWeek | None = Field(None, description="applies from this week on")
     archived: bool | None = None
 
 
 class Order(BaseModel):
-    ids: list[str]
+    ids: list[Annotated[str, Field(max_length=64)]] = Field(max_length=200)
+
+
+class Tick(BaseModel):
+    done: bool
+
+
+@app.get("/api/history")
+def history(con: DB, days: int = 365, end: str | None = None):
+    """Habit results per day for the `days` days up to `end` (today by default),
+    and each habit's hit rate: the progress view."""
+    if not 1 <= days <= 800:
+        raise HTTPException(400, "days must be 1-800")
+    last = parse_date(end, "end") or localtime.today()
+    first = last - dt.timedelta(days=days - 1)
+    usage = metrics.load_usage(con)                    # once, shared by every week
+    out = progress.history(con, first, last, lambda monday: metrics.week(con, monday, usage)["days"])
+    return {**out, "start": first.isoformat(), "end": last.isoformat(), "today": localtime.today().isoformat()}
 
 
 @app.get("/api/habits")
-def list_habits():
-    """Every habit, archived ones included, with its current weekly target."""
-    con = db()
-    try:
-        return habits.list_all(con, dt.date.fromisoformat(today()))
-    finally:
-        con.close()
+def list_habits(con: DB):
+    """Every habit, archived ones included, with this week's target."""
+    return habits.list_all(con, localtime.today())
 
 
 @app.post("/api/habits", status_code=201)
-def add_habit(h: NewHabit):
-    """Add a habit you tick by hand. It counts from today."""
-    con = db()
-    try:
-        return {"id": habits.create(con, h.label.strip(), h.per_week, dt.date.fromisoformat(today()))}
-    finally:
-        con.close()
+def add_habit(con: DB, h: NewHabit):
+    """Add a habit ticked by hand. It counts from today."""
+    return {"id": habits.create(con, h.label.strip(), h.per_week, localtime.today())}
 
 
 @app.patch("/api/habits/{habit}")
-def change_habit(habit: str, c: HabitChange):
-    """Rename, change the weekly target (from this week on), archive or restore.
-    Archiving hides the habit from this week on; its ticks are kept."""
-    con = db()
-    try:
-        habits.update(con, habit, dt.date.fromisoformat(today()),
-                      label=c.label.strip() if c.label else None, per_week=c.per_week, archived=c.archived)
-    except KeyError:
-        raise HTTPException(404, f"unknown habit {habit!r}")
-    finally:
-        con.close()
+def change_habit(con: DB, habit: str, c: HabitChange):
+    """Rename, change the weekly target (from this week on), archive or restore."""
+    label = c.label.strip() if c.label else None
+    habits.update(con, habit, localtime.today(), label=label, per_week=c.per_week, archived=c.archived)
     return {"id": habit}
 
 
 @app.post("/api/habits/order")
-def reorder_habits(o: Order):
+def reorder_habits(con: DB, o: Order):
     """Set the order habits appear in, top to bottom."""
-    con = db()
-    try:
-        habits.reorder(con, o.ids)
-    finally:
-        con.close()
+    habits.reorder(con, o.ids)
     return {"ids": o.ids}
 
 
 @app.put("/api/habits/{date}/{habit}")
-def set_habit(date: str, habit: str, tick: Tick):
+def set_tick(con: DB, date: str, habit: str, tick: Tick):
     """Tick (done=true) or untick a habit for a day."""
-    date = iso_date(date, "date")
-    if date > today():
+    day = parse_date(date, "date")
+    if day > localtime.today():
         raise HTTPException(400, "can't tick a future day")
-    con = db()
-    try:
-        habits.set_tick(con, date, habit, tick.done)
-    except KeyError:
-        raise HTTPException(404, f"unknown habit {habit!r}")
-    except ValueError as e:
-        raise HTTPException(400, str(e))
-    finally:
-        con.close()
-    return {"date": date, "habit": habit, "done": tick.done}
+    habits.set_tick(con, day.isoformat(), habit, tick.done)
+    return {"date": day.isoformat(), "habit": habit, "done": tick.done}
 
 
-# ---- sources: evidence for auto habits (GitHub pushes for Coding) ----
-def check_github(force=False):
-    con = db()
-    try:
-        if not force and not github.due(con, today()):
-            return {"skipped": True}
-        return github.check(con, bd.TZ)
-    finally:
-        con.close()
-
-
+# ---- data sources ---------------------------------------------------------
 @app.post("/api/sources/check")
 def check_sources(force: bool = False):
-    """Ask GitHub for new pushes. Skipped when today already has one or the last
+    """Ask GitHub for new pushes. Skipped when today already has one, or the last
     try was under 10 minutes ago, unless force=true. The page calls this on open."""
-    return {"github": check_github(force)}
-
-
-# ---- refresh: fetch new Biome files (via the launchd job), then parse ----
-_refresh_lock = threading.Lock()
-
-
-def _job_field(name):
-    out = subprocess.run(["launchctl", "print", FETCH_JOB], capture_output=True, text=True).stdout
-    for line in out.splitlines():
-        k, _, v = line.strip().partition(" = ")
-        if k == name: return v
-    return None
-
-
-def _fetch():
-    """Run the fetch job (the only thing with Full Disk Access) and wait for it."""
-    if _job_field("state") is None:
-        return {"ok": False, "message": "fetch job not installed (run ./launchd/install.sh)"}
-    before = int(_job_field("runs") or 0)
-    subprocess.run(["launchctl", "kickstart", FETCH_JOB], check=False)
-    deadline = time.time() + 120
-    while time.time() < deadline:
-        if int(_job_field("runs") or 0) > before and _job_field("state") == "not running":
-            break
-        time.sleep(0.2)
-    log = os.path.join(HERE, "logs", "fetch.log")
-    last = open(log).read().strip().splitlines()[-1] if os.path.exists(log) else ""
-    return {"ok": _job_field("last exit code") == "0", "message": last}
+    return {"github": jobs.check_github(force)}
 
 
 @app.post("/api/refresh")
 def refresh():
-    """Copy new Biome files via the fetch job, then parse them into screentime.db."""
-    if not _refresh_lock.acquire(blocking=False):
-        raise HTTPException(409, "a refresh is already running")
+    """Copy new phone data (via the fetch agent), parse it, and check GitHub."""
     try:
-        fetch = _fetch()
-        parse = subprocess.run([sys.executable, os.path.join(HERE, "parse_biome.py")],
-                               capture_output=True, text=True, cwd=HERE)
-        return {"fetch": fetch, "parse": {"ok": parse.returncode == 0,
-                                          "message": (parse.stdout or parse.stderr).strip()[-500:]},
-                "github": check_github(force=True)}
-    finally:
-        _refresh_lock.release()
-
-
-# ---- once a day, checked at startup and hourly: backups, and GitHub after noon ----
-# (so days you never open the page still get their pushes recorded)
-def _daily_loop():
-    while True:
-        now = dt.datetime.utcfromtimestamp(time.time() + bd.TZ)
-        try:
-            if now.hour >= 12:
-                con = db()
-                try:
-                    tried = github._state(con)[0]
-                finally:
-                    con.close()
-                if not tried or dt.datetime.utcfromtimestamp(tried + bd.TZ).date() < now.date():
-                    r = check_github()
-                    if r.get("error"): print(f"{now:%Y-%m-%d %H:%M} {r['error']}", flush=True)
-        except Exception as e:  # same: a GitHub problem must not stop backups
-            print(f"{now:%Y-%m-%d %H:%M} GitHub check FAILED: {e}", flush=True)
-        try:
-            path = backup.backup_if_due()
-            if path: print(f"{dt.datetime.now():%Y-%m-%d %H:%M} backup written: {path}", flush=True)
-        except Exception as e:  # never let a backup problem take the server down
-            print(f"{dt.datetime.now():%Y-%m-%d %H:%M} backup FAILED: {e}", flush=True)
-        time.sleep(3600)
+        return jobs.refresh()
+    except jobs.Busy as e:
+        raise HTTPException(409, str(e))
 
 
 if __name__ == "__main__":
     import uvicorn
-    threading.Thread(target=_daily_loop, daemon=True).start()
     uvicorn.run(app, host="127.0.0.1", port=PORT, log_level="warning")

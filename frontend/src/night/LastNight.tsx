@@ -1,6 +1,6 @@
 // "last night." — when the phone went down and came back up, and a strip from
 // 6pm to noon with phone use marked in highlighter.
-import { useSummary } from "../api/hooks";
+import { useNight } from "../api/hooks";
 import type { Night } from "../api/types";
 import { Section } from "../components/ui";
 import { clock12, dateLabel, minutes } from "../lib/format";
@@ -12,7 +12,7 @@ const pct = (m: number) => (100 * (Math.min(TO, Math.max(FROM, m)) - FROM)) / (T
 const HOURS = ["6pm", "9pm", "midnight", "3am", "6am", "9am", "noon"];
 
 export function LastNight() {
-  const night = useSummary().data?.night;
+  const night = useNight().data;
   if (!night) return null;
 
   return (

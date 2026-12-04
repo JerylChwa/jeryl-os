@@ -8,11 +8,9 @@ export type ISODate = string;
 export interface WeekDay {
   date: ISODate;
   future: boolean;
-  has_data: boolean;
-  partial: boolean;
+  partial: boolean;                 // data starts or ends during this day
   doom_min: number | null;
   doom_late_min: number | null;
-  total_min: number | null;
   put_down: string | null;          // "1:12" local time the phone went down, or null
   slept_early: boolean | null;
 }
@@ -22,8 +20,7 @@ export type HabitSource = "phone" | "github" | null;
 export interface WeekHabit {
   id: string;
   label: string;
-  kind: "manual" | "auto";
-  source: HabitSource;
+  source: HabitSource;              // null: ticked by hand
   per_week: number;                 // 1-7, 7 = every day
   target: number;                   // this week's target (smaller if added mid-week)
   done: number;
@@ -36,7 +33,6 @@ export interface WeekHabit {
 
 export interface SourceStatus {
   configured: boolean;
-  checked_at: number | null;
   error: string | null;
 }
 
@@ -89,15 +85,13 @@ export interface History {
 export interface Habit {
   id: string;
   label: string;
-  kind: "manual" | "auto";
   source: HabitSource;
-  position: number;
   created: ISODate;
   archived: ISODate | null;
   per_week: number;
 }
 
-// ---- GET /api/summary ----
+// ---- GET /api/night ----
 // Night times are minutes after 12:00 noon (so 720 = midnight).
 export interface NightBlock { s: number; e: number; app: string }
 export interface Night {
@@ -113,6 +107,8 @@ export interface Night {
   longest: { s: string; e: string; min: number; app: string } | null;
 }
 
+// ---- GET /api/summary ----
+
 export interface DailyTotal {
   date: ISODate;
   total: number;
@@ -123,7 +119,6 @@ export interface DailyTotal {
 }
 
 export interface Summary {
-  generated: string;
   data_through: string;
   available: [ISODate, ISODate];
   last_full: ISODate;
@@ -133,11 +128,10 @@ export interface Summary {
   avg: number | null; avg_prev: number | null;
   doom: number | null; doom_prev: number | null;
   late: number | null; late_prev: number | null;
-  pickups: number | null; pickups_prev: number | null;
+  pickups: number | null;           // app switches a day
   apps: { name: string; cat: string; min: number }[];
   heatmap: number[][];              // [weekday Mon..Sun][hour 0..23] average minutes
   monthly: { month: string; days: number; avg_total: number; avg_late: number; avg_pickups: number; top_app: string }[];
-  night: Night | null;
 }
 
 // ---- POST /api/sources/check ----
