@@ -11,3 +11,17 @@
   70% { box-shadow: 0 0 0 6px transparent; }
 }
 .error { color: var(--danger); }
+.refresh {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 4px 12px 4px 10px; border: 1px solid var(--rule); border-radius: 999px;
+  background: none; color: var(--ink); font: inherit; cursor: pointer;
+  transition: border-color 0.15s;
+}
+.refresh:hover { border-color: var(--pencil); }
+.refresh:disabled { cursor: default; color: var(--pencil); }
+.refreshIcon {
+  width: 14px; height: 14px; fill: none; stroke: currentColor;
+  stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round;
+}
+.spin { animation: spin 0.9s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
