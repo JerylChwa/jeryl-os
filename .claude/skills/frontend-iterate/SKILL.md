@@ -1,6 +1,6 @@
 ---
 name: frontend-iterate
-description: See and iterate on how the jeryl-os pages actually look in a browser, using real screenshots at desktop and phone width. Use whenever the user asks how the main page, details page or any page in this repo looks, reports a visual problem, asks for a design/layout/styling/chart change, or when you've changed frontend/, metrics.py output or other front-end code and need to check the result visually before reporting back.
+description: See and iterate on how the jeryl-os pages actually look in a browser, using real screenshots at desktop and phone width. Use whenever the user asks how the page in this repo looks, reports a visual problem, asks for a design/layout/styling change, or when you've changed frontend/, API output or other front-end code and need to check the result visually before reporting back.
 ---
 
 # Front-end iteration with screenshots
@@ -11,8 +11,7 @@ build → screenshot → look → change → screenshot again → compare.
 ## Tools
 
 - The pages are served by `server.py` (always running via launchd):
-  - http://127.0.0.1:8765/ main page; `?week=YYYY-MM-DD` for another week, `?progress=year`, `#edit` opens the habits panel
-  - http://127.0.0.1:8765/details phone details; `?start=&end=` for a range
+  - http://127.0.0.1:8765/ the page; `?week=YYYY-MM-DD` for another week, `?progress=year`, `#edit` opens the habits panel
   - any page: `?lights=on|off` forces paper or dark, `?boring` hides pen notes
   The app is React in `frontend/`: run `cd frontend && npm run build` after a change, then reload.
   Restart the server after changing Python code:
@@ -36,7 +35,7 @@ build → screenshot → look → change → screenshot again → compare.
    every image before changing anything, and note what is actually wrong. The user views the
    dashboard on a laptop browser, so desktop is the default; only check phone width (`mobile`)
    when asked.
-2. **Change** the components, CSS modules or `metrics.py`, and run `npm run build` in `frontend/`. Keep changes small enough that a screenshot can
+2. **Change** the components, CSS modules or the API (`progress.py`, `server.py`), and run `npm run build` in `frontend/`. Keep changes small enough that a screenshot can
    confirm or refute each one.
 3. **Verify.** Screenshot with a new label (`after`, `after-2`, ...) and compare with
    the baseline. Check for regressions elsewhere on the page, not only the part you changed.
