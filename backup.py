@@ -1,7 +1,7 @@
 """Daily compressed backups of screentime.db, kept outside the repo.
 
-Events older than ~28 days and habit ticks exist only in screentime.db, so
-losing that file loses them for good. server.py calls backup_if_due() at
+Habit ticks and GitHub evidence exist only in screentime.db, so losing that
+file loses them for good. server.py calls backup_if_due() at
 startup and hourly; a new backup is made once a day. Run by hand with:
     .venv/bin/python backup.py
 

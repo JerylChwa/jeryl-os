@@ -6,17 +6,13 @@ import habits, progress
 MONDAY = dt.date(2026, 1, 5)
 
 
-def week_days(slept_early=None):
-    return [{"date": (MONDAY + dt.timedelta(i)).isoformat(), "slept_early": slept_early} for i in range(7)]
-
-
 class ProgressTest(unittest.TestCase):
     def setUp(self):
         self.con = sqlite3.connect(":memory:")
         habits.init(self.con, MONDAY)
 
     def habit(self, hid):
-        return next(h for h in progress.for_week(self.con, MONDAY, week_days()) if h["id"] == hid)
+        return next(h for h in progress.for_week(self.con, MONDAY) if h["id"] == hid)
 
     def test_ticks_count_towards_the_target(self):
         for d in ("2026-01-05", "2026-01-07"):

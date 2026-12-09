@@ -3,8 +3,8 @@
     .venv/bin/python server.py
 
 launchd keeps it running (see launchd/install.sh). The work lives elsewhere:
-metrics.py and nights.py (phone numbers), habits.py and progress.py (habits),
-github.py (pushes), jobs.py (refresh, hourly backups). This file is the HTTP
+habits.py and progress.py (habits), github.py (pushes), jobs.py (hourly backups
+and GitHub checks). This file is the HTTP
 layer: routes, input checks, and the security rules below.
 
 Interactive API docs: /docs and /redoc.
@@ -27,8 +27,6 @@ import db
 import habits
 import jobs
 import localtime
-import metrics
-import nights
 import progress
 import github
 
@@ -49,7 +47,7 @@ async def lifespan(app: FastAPI):
     yield
 
 
-app = FastAPI(title="jeryl-os", description="Local API: phone use, habits, refresh.", lifespan=lifespan)
+app = FastAPI(title="jeryl-os", description="Local API: habits and the GitHub check.", lifespan=lifespan)
 
 
 # ---- security -------------------------------------------------------------
@@ -116,9 +114,8 @@ def parse_date(value: str | None, name: str) -> dt.date | None:
 
 # ---- pages ----------------------------------------------------------------
 @app.get("/", include_in_schema=False)
-@app.get("/details", include_in_schema=False)
 def page():
-    """Both pages are the same app; its router picks the page from the address."""
+    """The app's one page."""
     index = os.path.join(DIST, "index.html")
     if not os.path.exists(index):
         raise HTTPException(404, "front end not built: run `npm ci && npm run build` in frontend/")
@@ -129,35 +126,17 @@ os.makedirs(os.path.join(DIST, "assets"), exist_ok=True)    # so this works befo
 app.mount("/assets", StaticFiles(directory=os.path.join(DIST, "assets")), name="assets")
 
 
-# ---- phone ----------------------------------------------------------------
+# ---- habits ---------------------------------------------------------------
 @app.get("/api/week")
 def week(con: DB, start: str | None = None):
-    """Doom scrolling, sleep and habits for the week (Monday to Sunday) containing
-    `start`; this week by default."""
-    monday = localtime.monday_of(parse_date(start, "start") or localtime.today())
-    out = metrics.week(con, monday)
-    out["habits"] = progress.for_week(con, monday, out["days"])
-    out["sources"] = {"github": github.status(con)}
-    return out
+    """Habits for the week (Monday to Sunday) containing `start`; this week by default."""
+    today = localtime.today()
+    monday = localtime.monday_of(parse_date(start, "start") or today)
+    return {"start": monday.isoformat(), "today": today.isoformat(),
+            "days": progress.week_days(monday, today), "habits": progress.for_week(con, monday),
+            "sources": {"github": github.status(con)}}
 
 
-@app.get("/api/night")
-def night(con: DB, date: str | None = None):
-    """One night, noon to noon: phone use, put down, picked up. Last night by default."""
-    usage = metrics.load_usage(con)
-    if not usage.through:
-        return None
-    return nights.night(con, usage, parse_date(date, "date") or nights.last_night(usage.through))
-
-
-@app.get("/api/summary")
-def summary(con: DB, start: str | None = None, end: str | None = None):
-    """The phone details page for [start, end] (inclusive); the last 28 full days by default."""
-    start_day, end_day = parse_date(start, "start"), parse_date(end, "end")
-    return metrics.summary(con, start_day and start_day.isoformat(), end_day and end_day.isoformat())
-
-
-# ---- habits ---------------------------------------------------------------
 Label = Annotated[str, Field(min_length=1, max_length=40)]
 PerWeek = Annotated[int, Field(ge=1, le=7, description="times a week; 7 = every day")]
 
@@ -189,8 +168,7 @@ def history(con: DB, days: int = 365, end: str | None = None):
         raise HTTPException(400, "days must be 1-800")
     last = parse_date(end, "end") or localtime.today()
     first = last - dt.timedelta(days=days - 1)
-    usage = metrics.load_usage(con)                    # once, shared by every week
-    out = progress.history(con, first, last, lambda monday: metrics.week(con, monday, usage)["days"])
+    out = progress.history(con, first, last)
     return {**out, "start": first.isoformat(), "end": last.isoformat(), "today": localtime.today().isoformat()}
 
 
@@ -235,17 +213,9 @@ def set_tick(con: DB, date: str, habit: str, tick: Tick):
 @app.post("/api/sources/check")
 def check_sources(force: bool = False):
     """Ask GitHub for new pushes. Skipped when today already has one, or the last
-    try was under 10 minutes ago, unless force=true. The page calls this on open."""
+    try was under 10 minutes ago, unless force=true. The page calls this on open,
+    and with force=true from its refresh button."""
     return {"github": jobs.check_github(force)}
-
-
-@app.post("/api/refresh")
-def refresh():
-    """Copy new phone data (via the fetch agent), parse it, and check GitHub."""
-    try:
-        return jobs.refresh()
-    except jobs.Busy as e:
-        raise HTTPException(409, str(e))
 
 
 if __name__ == "__main__":
