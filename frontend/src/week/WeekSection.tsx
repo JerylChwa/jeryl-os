@@ -13,10 +13,9 @@ export function WeekSection() {
   const start = params.get("week") ?? undefined;
   const week = useWeek(start);
 
-  const go = (monday?: string) => {
+  const go = (monday: string) => {
     const next = new URLSearchParams(params);
-    if (monday) next.set("week", monday);
-    else next.delete("week");
+    next.set("week", monday);
     setParams(next, { replace: true });
   };
 
@@ -35,9 +34,8 @@ export function WeekSection() {
   const nav = (
     <span className={s.nav}>
       <button className="link" onClick={() => go(addDays(w.start, -7))} aria-label="Previous week">‹</button>
-      <span>{range}</span>
+      <span className={s.range}>{range}</span>
       <button className="link" onClick={() => go(addDays(w.start, 7))} disabled={isCurrent} aria-label="Next week">›</button>
-      {!isCurrent && <button className="link" onClick={() => go()}>this week</button>}
     </span>
   );
 
