@@ -36,8 +36,29 @@
 .tick {
   width: 26px; height: 26px; border-radius: 50%; border: 1.5px solid var(--rule); background: none;
   cursor: pointer; color: var(--paper); font-size: var(--s-sm); display: inline-grid; place-items: center; padding: 0;
+  transition: transform 0.15s ease, background 0.2s ease, border-color 0.15s ease;
 }
-.tick:hover { border-color: var(--pencil); }
+.tick:hover { border-color: var(--pencil); transform: scale(1.1); }
+.tick:active { transform: scale(0.92); }
 .on { background: var(--leaf); border-color: var(--leaf); }
 .missed { border-style: dashed; }
 .future { opacity: 0.35; cursor: default; }
+.check { display: inline-block; }
+
+/* a satisfying spring + ink-bleed, played only when you tick a habit on */
+.pop { animation: pop 0.34s cubic-bezier(0.34, 1.56, 0.64, 1); }
+.pop .check { animation: checkIn 0.34s cubic-bezier(0.34, 1.56, 0.64, 1); }
+@keyframes pop {
+  0% { transform: scale(0.72); box-shadow: 0 0 0 0 color-mix(in srgb, var(--leaf) 55%, transparent); }
+  55% { transform: scale(1.15); box-shadow: 0 0 0 7px color-mix(in srgb, var(--leaf) 0%, transparent); }
+  100% { transform: scale(1); box-shadow: 0 0 0 0 transparent; }
+}
+@keyframes checkIn {
+  0% { transform: scale(0); opacity: 0; }
+  100% { transform: scale(1); opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tick, .tick:hover, .tick:active { transition: none; transform: none; }
+  .pop, .pop .check { animation: none; }
+}
