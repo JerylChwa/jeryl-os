@@ -4,21 +4,40 @@
   catches clicks, and sits below the page (z-index -1). Off in boring mode;
   the drift freezes under prefers-reduced-motion (base.css kills animation).
 */
-.sky { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
+/* a touch larger than the viewport so the parallax shift never bares an edge */
+.sky {
+  position: fixed; inset: -60px; z-index: -1; overflow: hidden; pointer-events: none;
+  --mx: 0.5; --my: 0.5;
+  transform: translate3d(calc((0.5 - var(--mx)) * 50px), calc((0.5 - var(--my)) * 50px), 0);
+  transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}
 .sky span {
   position: absolute; width: 70vw; height: 70vw; max-width: 900px; max-height: 900px;
-  border-radius: 50%; filter: blur(90px); opacity: 0.5; will-change: transform;
+  border-radius: 50%; filter: blur(80px); opacity: 0.75; will-change: transform;
 }
-/* day: pale warm/cool washes over paper */
-.sky span:nth-child(1) { top: -22vw; left: -14vw; background: #cfd8ff; animation: drift1 36s ease-in-out infinite alternate; }
-.sky span:nth-child(2) { top: 4vw;  right: -20vw; background: #ffe2cc; animation: drift2 44s ease-in-out infinite alternate; }
-.sky span:nth-child(3) { bottom: -26vw; left: 22vw;  background: #e2d4ff; animation: drift3 52s ease-in-out infinite alternate; }
+/* day: clearly-there warm/cool washes over paper */
+.sky span:nth-child(1) { top: -22vw; left: -14vw; background: #aec6ff; animation: drift1 36s ease-in-out infinite alternate; }
+.sky span:nth-child(2) { top: 4vw;  right: -20vw; background: #ffc89f; animation: drift2 44s ease-in-out infinite alternate; }
+.sky span:nth-child(3) { bottom: -26vw; left: 22vw;  background: #cdb2ff; animation: drift3 52s ease-in-out infinite alternate; }
 
-/* night: deeper indigo / plum / blue, a touch stronger */
-:global(body.dark) .sky span { opacity: 0.55; filter: blur(110px); }
+/* night: deeper indigo / plum / blue */
+:global(body.dark) .sky span { opacity: 0.6; filter: blur(110px); }
 :global(body.dark) .sky span:nth-child(1) { background: #3b4bb0; }
 :global(body.dark) .sky span:nth-child(2) { background: #5c3a92; }
 :global(body.dark) .sky span:nth-child(3) { background: #214f94; }
+
+/* the glow that rides the cursor */
+.glow {
+  position: absolute; inset: 0;
+  background: radial-gradient(440px circle at calc(var(--mx) * 100%) calc(var(--my) * 100%),
+    #ffd9a8, transparent 62%);
+  opacity: 0.5; mix-blend-mode: multiply;
+}
+:global(body.dark) .glow {
+  background: radial-gradient(460px circle at calc(var(--mx) * 100%) calc(var(--my) * 100%),
+    #8fb4ff, transparent 60%);
+  opacity: 0.4; mix-blend-mode: screen;
+}
 
 /* a faint, slowly twinkling starfield, night only */
 :global(body.dark) .sky::after {
