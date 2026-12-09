@@ -122,20 +122,20 @@ Browser                                    server.py  (one process, port 8765)
 
 **Developing.** `cd frontend && npm run dev` serves the app with live reload on http://127.0.0.1:5173 and forwards `/api` to the running server. `npm run build` (type check, then build) updates what the server serves; reload the page to see it. `npm test` runs the unit tests (Vitest).
 
-**Look.** Paper by day, lights off (dark) automatically from 9pm to 7am; the header switch or the L key overrides it, and the choice is remembered (`?lights=on|off` forces it for one visit). Section titles are italic serif. Handwritten pen notes in the margin come from simple rules on the data, for example "it's 1am, isn't it?" when you open the page late; when no rule applies there is no note, and **boring mode** hides them all.
+**Look.** Paper by day, lights off (dark) automatically from 9pm to 7am; the header switch or the L key overrides it, and the choice is remembered (`?lights=on|off` forces it for one visit). Section titles are italic serif. Handwritten pen notes in the margin come from simple rules on the data, for example "best week so far" beside the progress calendar; when no rule applies there is no note, and **boring mode** hides them all. The page has no explanatory text: hovering a day or a habit's auto tag explains it.
 
 **State in the URL.** The week (`?week=`) and the progress view (`?progress=year`) are stored in the query string, so reloads and bookmarks keep them.
 
 **The page** (`/`), top to bottom:
 
-**Intro**: a **↻ refresh** button that checks GitHub now (the arrow spins while it runs), and **edit habits**.
+**Top**: a **↻ refresh** button that checks GitHub now (the arrow spins while it runs), and **edit habits**.
 
 **Progress**, past month (a large calendar) or past year (one column per week, full width): each day is greener the more habits were done. Full green means every daily habit was done; weekly habits add green on days they're done but don't count against other days. In the month view each day also has one dot per habit, in board order: filled for done, a ring for a missed daily habit. Hovering a day lists what was done (✓), missed (✗) or not due that day (–), with weekly progress. Beside the grid: each habit's hit rate, in days for daily habits and in weeks reaching the target for weekly ones. `?progress=year` opens the year view.
 
-**Week board**, a compact table with one column per day, Monday to Sunday:
+**Week board** (no title), a compact table with one column per day, Monday to Sunday:
+- above it, a sentence summing up the week (nights slept early, targets hit) and ‹ › to move between weeks
 - one row per habit with its weekly target; click a circle to tick (future days can't be ticked). Coding is tagged **Auto** and shows ✓ with the repo pushed to, or ✗ "no push", instead of a clickable circle. If GitHub isn't set up or a check fails, the row says so
-- progress against each target, and ‹ › to move between weeks
-- a sentence summing up the week: nights slept early, targets hit
+- progress against each target
 
 **Edit habits** (or `/#edit`): add, rename, retarget, reorder, archive and restore habits; changes save as they're made.
 
@@ -211,7 +211,7 @@ cp sources.example.json sources.json && chmod 600 sources.json   # paste the tok
 | Open jeryl-os | http://127.0.0.1:8765 (bookmark it), or `./dashboard.sh` |
 | Tick a habit | click its circle on the week board |
 | Check GitHub now | **↻ refresh** |
-| Add or change habits | **edit habits** under the intro, or http://127.0.0.1:8765/#edit |
+| Add or change habits | **edit habits** at the top, or http://127.0.0.1:8765/#edit |
 | Rebuild after front-end changes | `cd frontend && npm run build`, then reload |
 | Restart after Python changes | `launchctl kickstart -k gui/$(id -u)/local.jeryl-os.server` |
 | Run the tests | `.venv/bin/python -m unittest discover tests` and `cd frontend && npm test` |
@@ -243,11 +243,11 @@ tests/                    Python tests (unittest; made-up data, in-memory databa
 frontend/                 React + TypeScript front end (Vite), built to frontend/dist
   src/api/                typed API responses and data hooks
   src/components/         page frame and small shared components
-  src/lib/                formatting, light/dark, pen-note rules
+  src/lib/                formatting, light/dark, progress levels
   src/progress/           progress section: month calendar, year grid, hit rates
   src/week/               week board: auto readouts, tick circles
   src/habits/             edit-habits panel (Radix Dialog)
-  src/pages/              the page and its intro
+  src/pages/              the page and its top bar
   src/styles/             design tokens and base styles
   src/fonts/              self-hosted fonts (SIL Open Font License)
 dashboard.sh              open the page
