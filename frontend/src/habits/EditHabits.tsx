@@ -60,7 +60,7 @@ export function EditHabits({ open, onOpenChange }: { open: boolean; onOpenChange
                     }}
                     onKeyDown={e => e.key === "Enter" && e.currentTarget.blur()}
                   />
-                  {h.source && <span className={s.auto}>Filled in from your {h.source === "github" ? "GitHub pushes" : "phone"}</span>}
+                  {h.source && <span className={s.auto}>Filled in from your GitHub pushes</span>}
                 </span>
                 <select
                   className={s.input}

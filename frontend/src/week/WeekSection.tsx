@@ -4,7 +4,7 @@ import { useSearchParams } from "react-router-dom";
 import { useWeek } from "../api/hooks";
 import type { Week } from "../api/types";
 import { Section } from "../components/ui";
-import { addDays, dateLabel, minutes } from "../lib/format";
+import { addDays, dateLabel } from "../lib/format";
 import { WeekBoard } from "./WeekBoard";
 import s from "./Week.module.css";
 
@@ -45,27 +45,21 @@ export function WeekSection() {
     <Section title={isCurrent ? "this week." : "that week."} aside={nav}>
       <p className={s.summary}><Summary w={w} isCurrent={isCurrent} /></p>
       <WeekBoard week={w} />
-      <p className={s.hint}>Click a circle to tick a habit. Rows marked auto fill in by themselves.</p>
+      <p className={s.hint}>Click a circle to tick a habit. Coding (marked auto) fills in from GitHub.</p>
     </Section>
   );
 }
 
 function Summary({ w, isCurrent }: { w: Week; isCurrent: boolean }) {
-  const known = w.days.filter(d => d.doom_min != null);
-  if (!known.length) return <>No phone data for this week.</>;
-  const total = known.reduce((sum, d) => sum + (d.doom_min ?? 0), 0);
-  const full = known.filter(d => !d.partial);
-  const perDay = full.length ? Math.round(full.reduce((sum, d) => sum + (d.doom_min ?? 0), 0) / full.length) : null;
-  const nights = w.days.filter(d => d.slept_early != null);
-  const early = nights.filter(d => d.slept_early).length;
+  if (!w.habits.length) return <>No habits yet: add one with edit habits.</>;
   const hits = w.habits.filter(h => h.hit).length;
+  const slept = w.habits.find(h => h.id === "slept_early");
+  const past = w.days.filter(d => !d.future).length;
 
   return (
     <>
-      <b>{minutes(total)}</b> of doom scrolling {isCurrent ? "so far" : "that week"}
-      {perDay != null && <>, about <b>{minutes(perDay)}</b> a full day</>}.
-      {nights.length > 0 && <> Slept early on <b>{early} of {nights.length}</b> nights.</>}
-      {w.habits.length > 0 && <> Habit targets hit{isCurrent ? " so far" : ""}: <b>{hits} of {w.habits.length}</b>.</>}
+      {slept && <>Slept early on <b>{slept.done} of {past}</b> {past === 1 ? "night" : "nights"}{isCurrent ? " so far" : ""}. </>}
+      Habit targets hit{isCurrent ? " so far" : ""}: <b>{hits} of {w.habits.length}</b>.
     </>
   );
 }
