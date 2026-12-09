@@ -227,7 +227,7 @@ Browser                                    server.py  (one process, port 8765)
 
 **Main page** (`/`), top to bottom:
 
-**Intro** with a status line: how fresh the data is, **refresh**, **edit habits** and a link to phone details.
+**Intro** with a status line: how fresh the data is, a **↻ refresh** button (the arrow spins while it runs), **edit habits** and a link to phone details.
 
 **Progress**, past month (a large calendar) or past year (one column per week, full width): each day is greener the more habits were done. Full green means every daily habit was done; weekly habits add green on days they're done but don't count against other days. In the month view each day also has one dot per habit, in board order: filled for done, a ring for a missed daily habit. Hovering a day lists what was done (✓), missed (✗) or not due that day (–), with weekly progress. Beside the grid: each habit's hit rate, in days for daily habits and in weeks reaching the target for weekly ones. `?progress=year` opens the year view.
 
@@ -320,7 +320,7 @@ cp sources.example.json sources.json && chmod 600 sources.json   # paste the tok
 | Task | How |
 |---|---|
 | Open jeryl-os | http://127.0.0.1:8765 (bookmark it) |
-| Pull in new data | **refresh** link, or `./dashboard.sh` (refresh, then open) |
+| Pull in new data | **↻ refresh** button, or `./dashboard.sh` (refresh, then open) |
 | Add or change habits | **edit habits** under the intro, or http://127.0.0.1:8765/#edit |
 | Change the slept-early cutoff | edit `slept_early_by` in `habits.json`, then reload |
 | Change which apps count as doom scrolling | edit `_doom` in `apps.json`, then reload |
