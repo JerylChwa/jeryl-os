@@ -15,44 +15,53 @@
   position: absolute; width: 70vw; height: 70vw; max-width: 900px; max-height: 900px;
   border-radius: 50%; filter: blur(80px); opacity: 0.75; will-change: transform;
 }
-/* day: clearly-there warm/cool washes over paper */
-.sky span:nth-child(1) { top: -22vw; left: -14vw; background: #aec6ff; animation: drift1 36s ease-in-out infinite alternate; }
-.sky span:nth-child(2) { top: 4vw;  right: -20vw; background: #ffc89f; animation: drift2 44s ease-in-out infinite alternate; }
-.sky span:nth-child(3) { bottom: -26vw; left: 22vw;  background: #cdb2ff; animation: drift3 52s ease-in-out infinite alternate; }
+/* day: one cool blue family, light to deep, over paper */
+.sky span:nth-child(1) { top: -22vw; left: -14vw; background: #9db8ff; animation: drift1 36s ease-in-out infinite alternate; }
+.sky span:nth-child(2) { top: 4vw;  right: -20vw; background: #c2d0ff; animation: drift2 44s ease-in-out infinite alternate; }
+.sky span:nth-child(3) { bottom: -26vw; left: 22vw;  background: #aec2ff; animation: drift3 52s ease-in-out infinite alternate; }
 
-/* night: deeper indigo / plum / blue */
-:global(body.dark) .sky span { opacity: 0.6; filter: blur(110px); }
-:global(body.dark) .sky span:nth-child(1) { background: #3b4bb0; }
-:global(body.dark) .sky span:nth-child(2) { background: #5c3a92; }
-:global(body.dark) .sky span:nth-child(3) { background: #214f94; }
+/* night: the same blue family, deepened */
+:global(body.dark) .sky span { opacity: 0.62; filter: blur(110px); }
+:global(body.dark) .sky span:nth-child(1) { background: #2f44a6; }
+:global(body.dark) .sky span:nth-child(2) { background: #26519e; }
+:global(body.dark) .sky span:nth-child(3) { background: #2a3f8e; }
 
-/* the glow that rides the cursor */
+/* the glow that rides the cursor: a small, tight pool of the same blue */
 .glow {
   position: absolute; inset: 0;
-  background: radial-gradient(440px circle at calc(var(--mx) * 100%) calc(var(--my) * 100%),
-    #ffd9a8, transparent 62%);
-  opacity: 0.5; mix-blend-mode: multiply;
+  background: radial-gradient(240px circle at calc(var(--mx) * 100%) calc(var(--my) * 100%),
+    #a6bfff, transparent 55%);
+  opacity: 0.55; mix-blend-mode: multiply;
 }
 :global(body.dark) .glow {
-  background: radial-gradient(460px circle at calc(var(--mx) * 100%) calc(var(--my) * 100%),
-    #8fb4ff, transparent 60%);
+  background: radial-gradient(260px circle at calc(var(--mx) * 100%) calc(var(--my) * 100%),
+    #8fb4ff, transparent 55%);
   opacity: 0.4; mix-blend-mode: screen;
 }
 
-/* a faint, slowly twinkling starfield, night only */
+/* a slowly twinkling starfield, night only */
 :global(body.dark) .sky::after {
-  content: ""; position: absolute; inset: 0; opacity: 0.5;
+  content: ""; position: absolute; inset: 0;
   background-image:
-    radial-gradient(1.5px 1.5px at 12% 18%, #fff, transparent),
-    radial-gradient(1.5px 1.5px at 78% 12%, #fff, transparent),
-    radial-gradient(1px 1px   at 42% 32%, #fff, transparent),
-    radial-gradient(1px 1px   at 64% 48%, #fff, transparent),
-    radial-gradient(1.5px 1.5px at 24% 62%, #fff, transparent),
-    radial-gradient(1px 1px   at 88% 70%, #fff, transparent),
-    radial-gradient(1px 1px   at 54% 82%, #fff, transparent),
-    radial-gradient(1.5px 1.5px at 8% 88%, #fff, transparent),
-    radial-gradient(1px 1px   at 34% 94%, #fff, transparent);
-  animation: twinkle 7s ease-in-out infinite alternate;
+    radial-gradient(2px 2px   at 9% 14%,  rgba(255,255,255,0.95), transparent),
+    radial-gradient(1.5px 1.5px at 19% 36%, rgba(255,255,255,0.8), transparent),
+    radial-gradient(1px 1px   at 27% 9%,  rgba(255,255,255,0.7), transparent),
+    radial-gradient(2px 2px   at 33% 58%, rgba(255,255,255,0.9), transparent),
+    radial-gradient(1px 1px   at 41% 24%, rgba(255,255,255,0.7), transparent),
+    radial-gradient(1.5px 1.5px at 47% 78%, rgba(255,255,255,0.85), transparent),
+    radial-gradient(1px 1px   at 54% 40%, rgba(255,255,255,0.7), transparent),
+    radial-gradient(2px 2px   at 61% 16%, rgba(255,255,255,0.95), transparent),
+    radial-gradient(1px 1px   at 66% 64%, rgba(255,255,255,0.7), transparent),
+    radial-gradient(1.5px 1.5px at 72% 88%, rgba(255,255,255,0.85), transparent),
+    radial-gradient(1px 1px   at 78% 30%, rgba(255,255,255,0.7), transparent),
+    radial-gradient(2px 2px   at 84% 54%, rgba(255,255,255,0.9), transparent),
+    radial-gradient(1px 1px   at 89% 12%, rgba(255,255,255,0.7), transparent),
+    radial-gradient(1.5px 1.5px at 92% 74%, rgba(255,255,255,0.85), transparent),
+    radial-gradient(1px 1px   at 15% 70%, rgba(255,255,255,0.7), transparent),
+    radial-gradient(1px 1px   at 38% 92%, rgba(255,255,255,0.75), transparent),
+    radial-gradient(1.5px 1.5px at 58% 92%, rgba(255,255,255,0.8), transparent),
+    radial-gradient(1px 1px   at 83% 90%, rgba(255,255,255,0.7), transparent);
+  animation: twinkle 6s ease-in-out infinite alternate;
 }
 
 :global(body.boring) .sky { display: none; }
@@ -60,7 +69,7 @@
 @keyframes drift1 { from { transform: translate(0, 0) scale(1); } to { transform: translate(8vw, 6vw) scale(1.12); } }
 @keyframes drift2 { from { transform: translate(0, 0) scale(1); } to { transform: translate(-7vw, 9vw) scale(1.08); } }
 @keyframes drift3 { from { transform: translate(0, 0) scale(1); } to { transform: translate(6vw, -8vw) scale(1.1); } }
-@keyframes twinkle { from { opacity: 0.3; } to { opacity: 0.65; } }
+@keyframes twinkle { from { opacity: 0.55; } to { opacity: 1; } }
 
 .top { display: flex; justify-content: space-between; align-items: flex-start; gap: 24px; }
 .brand { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 8px; }
