@@ -2,7 +2,6 @@
 
 Each habit has a weekly target of 1-7 times (7 means every day). A habit is either
 ticked by hand, or filled in automatically from a source:
-  "phone"   Slept early, from the phone data (nights.py)
   "github"  Coding, from your pushes (github.py)
 Results per day and per week are worked out in progress.py.
 
@@ -25,7 +24,7 @@ from localtime import monday_of
 # The first time the database is created: the habits the owner chose (2026-12).
 # (id, label, source, times a week)
 STARTING_HABITS = [
-    ("slept_early", "Slept early", "phone", 7),
+    ("slept_early", "Slept early", None, 7),
     ("coding", "Coding / building", "github", 7),
     ("read", "Read", None, 7),
     ("leetcode", "LeetCode", None, 4),
@@ -66,10 +65,10 @@ def init(con, today: dt.date):
     """Create the tables if needed, and the starting habits in a new database."""
     con.executescript(SCHEMA)
     _add_sources_column(con)
+    _phone_to_manual(con, today)
     if not con.execute("select 1 from habits").fetchone():
+        created = monday_of(today).isoformat()
         for position, (hid, label, source, per_week) in enumerate(STARTING_HABITS):
-            # slept early comes from phone data, so it has a result for every day of the data
-            created = "2000-01-03" if source == "phone" else monday_of(today).isoformat()
             con.execute("insert into habits (id, label, kind, position, created, source) values (?,?,?,?,?,?)",
                         (hid, label, "auto" if source else "manual", position, created, source))
             con.execute("insert into habit_targets values (?,?,?)", (hid, created, per_week))
@@ -84,6 +83,22 @@ def _add_sources_column(con):
     con.execute("alter table habits add column source text")
     con.execute("update habits set source='phone' where kind='auto'")
     con.execute("update habits set kind='auto', source='github' where id='coding'")
+
+
+def _phone_to_manual(con, today: dt.date):
+    """Databases from before 2026-12-10: slept early was read off the phone. It is
+    now ticked by hand, counting from when the other habits started (it used to
+    start in 2000, which would count every day since as a miss)."""
+    if not con.execute("select 1 from habits where source='phone'").fetchone():
+        return
+    start = con.execute("select min(created) from habits where source is not 'phone'").fetchone()[0]
+    start = start or today.isoformat()
+    week = monday_of(dt.date.fromisoformat(start)).isoformat()
+    for (hid,) in con.execute("select id from habits where source='phone'").fetchall():
+        con.execute("update habits set source=null, kind='manual', created=? where id=?", (start, hid))
+        # the target in force that week moves up to it; older ones go
+        con.execute("insert or ignore into habit_targets values (?,?,?)", (hid, week, target(con, hid, week)))
+        con.execute("delete from habit_targets where habit=? and week_start<?", (hid, week))
 
 
 def target(con, hid: str, monday: str) -> int:

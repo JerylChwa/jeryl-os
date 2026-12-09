@@ -1,13 +1,13 @@
 """How each habit went: per day, per week, and over a period.
 
-  for_week(con, monday, days)          each habit's result per day this week, and
-                                        progress against its target (the week board)
-  history(con, start, end, days_for)    results per day and hit rates (the progress view)
+  week_days(monday, today)     the 7 days from `monday`: date, and whether it's still to come
+  for_week(con, monday)        each habit's result per day this week, and progress
+                               against its target (the week board)
+  history(con, start, end)     results per day and hit rates (the progress view)
 
 A day's result is True (done), False (not done) or None (can't tell yet):
   ticked by hand   done if ticked
-  phone            slept early, straight from the phone data
-  other sources    done on days with evidence (e.g. a push); not done only once
+  from a source    done on days with evidence (e.g. a push); not done only once
                    the source has been checked on or after that day, until then None
 """
 import datetime as dt
@@ -17,12 +17,16 @@ import habits
 import localtime
 
 
-def for_week(con, monday: dt.date, days: list[dict]) -> list[dict]:
-    """`days` is metrics.week()["days"] (it supplies slept_early).
+def week_days(monday: dt.date, today: dt.date) -> list[dict]:
+    days = (monday + dt.timedelta(days=i) for i in range(7))
+    return [{"date": d.isoformat(), "future": d > today} for d in days]
 
-    A habit added mid-week only counts the days since it was added, and its target
+
+def for_week(con, monday: dt.date) -> list[dict]:
+    """A habit added mid-week only counts the days since it was added, and its target
     shrinks to match (4 a week, added with 3 days left: 2).
     """
+    days = week_days(monday, localtime.today())
     mon, sun = monday.isoformat(), (monday + dt.timedelta(days=6)).isoformat()
     ticks = _ticks(con, mon, sun)
     evidence = _evidence(con, mon, sun)
@@ -38,8 +42,6 @@ def for_week(con, monday: dt.date, days: list[dict]) -> list[dict]:
             d = day["date"]
             if d < created:
                 results[d] = None                      # before the habit existed
-            elif source == "phone":
-                results[d] = day["slept_early"]
             elif source:
                 found = evidence.get(source, {}).get(d)
                 if found:
@@ -78,10 +80,10 @@ def _evidence(con, first: str, last: str) -> dict[str, dict[str, list]]:
     return found
 
 
-def history(con, start: dt.date, end: dt.date, days_for) -> dict:
+def history(con, start: dt.date, end: dt.date) -> dict:
     """Results per day from `start` to `end`, and each habit's hit rate.
 
-    days_for(monday) returns metrics.week()["days"] for that week. A daily habit's
+    A daily habit's
     rate counts days; a weekly habit's counts weeks that reached the target (the
     current week only once it has).
     """
@@ -89,9 +91,8 @@ def history(con, start: dt.date, end: dt.date, days_for) -> dict:
     days, rates = [], {}
     monday = localtime.monday_of(start)
     while monday <= end:
-        week_days = days_for(monday)
-        future = {d["date"]: d["future"] for d in week_days}
-        week = for_week(con, monday, week_days)
+        future = {d["date"]: d["future"] for d in week_days(monday, localtime.today())}
+        week = for_week(con, monday)
         week_over = (monday + dt.timedelta(days=6)) <= end
         for h in week:
             _add_to_rate(rates, h, [d for d, v in h["days"].items()

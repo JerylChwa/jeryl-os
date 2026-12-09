@@ -1,8 +1,8 @@
 """Opening screentime.db.
 
-The phone tables (events, sessions, ...) are created by parse_biome.py. The
-habit tables are created by habits.init(), here, when the server starts. Unlike
-the phone tables they can't be rebuilt from Biome, so they're never dropped.
+The tables are created by habits.init(), here, when the server starts. (Databases
+from before 2026-12-10 also hold the old phone tables, events and sessions; nothing
+reads them any more.)
 """
 import sqlite3
 
