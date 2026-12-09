@@ -39,29 +39,40 @@
   opacity: 0.4; mix-blend-mode: screen;
 }
 
-/* a slowly twinkling starfield, night only */
+/*
+  Starfield, night only. Two small tiles of stars repeated across the whole
+  sky, so a handful of gradients become many hundreds of stars. The two tiles
+  are different sizes and twinkle out of phase, which hides the repeat.
+*/
+:global(body.dark) .sky::before,
 :global(body.dark) .sky::after {
-  content: ""; position: absolute; inset: 0;
+  content: ""; position: absolute; inset: 0; background-repeat: repeat;
+}
+/* dense fine layer (160px tile) */
+:global(body.dark) .sky::after {
+  background-size: 160px 160px;
   background-image:
-    radial-gradient(2px 2px   at 9% 14%,  rgba(255,255,255,0.95), transparent),
-    radial-gradient(1.5px 1.5px at 19% 36%, rgba(255,255,255,0.8), transparent),
-    radial-gradient(1px 1px   at 27% 9%,  rgba(255,255,255,0.7), transparent),
-    radial-gradient(2px 2px   at 33% 58%, rgba(255,255,255,0.9), transparent),
-    radial-gradient(1px 1px   at 41% 24%, rgba(255,255,255,0.7), transparent),
-    radial-gradient(1.5px 1.5px at 47% 78%, rgba(255,255,255,0.85), transparent),
-    radial-gradient(1px 1px   at 54% 40%, rgba(255,255,255,0.7), transparent),
-    radial-gradient(2px 2px   at 61% 16%, rgba(255,255,255,0.95), transparent),
-    radial-gradient(1px 1px   at 66% 64%, rgba(255,255,255,0.7), transparent),
-    radial-gradient(1.5px 1.5px at 72% 88%, rgba(255,255,255,0.85), transparent),
-    radial-gradient(1px 1px   at 78% 30%, rgba(255,255,255,0.7), transparent),
-    radial-gradient(2px 2px   at 84% 54%, rgba(255,255,255,0.9), transparent),
-    radial-gradient(1px 1px   at 89% 12%, rgba(255,255,255,0.7), transparent),
-    radial-gradient(1.5px 1.5px at 92% 74%, rgba(255,255,255,0.85), transparent),
-    radial-gradient(1px 1px   at 15% 70%, rgba(255,255,255,0.7), transparent),
-    radial-gradient(1px 1px   at 38% 92%, rgba(255,255,255,0.75), transparent),
-    radial-gradient(1.5px 1.5px at 58% 92%, rgba(255,255,255,0.8), transparent),
-    radial-gradient(1px 1px   at 83% 90%, rgba(255,255,255,0.7), transparent);
-  animation: twinkle 6s ease-in-out infinite alternate;
+    radial-gradient(1px 1px at 14px 22px,   rgba(255,255,255,0.9), transparent),
+    radial-gradient(1px 1px at 52px 118px,  rgba(255,255,255,0.7), transparent),
+    radial-gradient(1.5px 1.5px at 90px 46px, rgba(255,255,255,0.95), transparent),
+    radial-gradient(1px 1px at 128px 96px,  rgba(255,255,255,0.7), transparent),
+    radial-gradient(1px 1px at 36px 74px,   rgba(255,255,255,0.75), transparent),
+    radial-gradient(1px 1px at 112px 140px, rgba(255,255,255,0.7), transparent),
+    radial-gradient(1.5px 1.5px at 70px 12px, rgba(255,255,255,0.85), transparent),
+    radial-gradient(1px 1px at 148px 60px,  rgba(255,255,255,0.7), transparent);
+  animation: twinkle 5s ease-in-out infinite alternate;
+}
+/* sparser coarse layer (230px tile), offset and slower */
+:global(body.dark) .sky::before {
+  background-size: 230px 230px; background-position: 40px 70px;
+  background-image:
+    radial-gradient(1.5px 1.5px at 30px 40px,  rgba(255,255,255,0.95), transparent),
+    radial-gradient(1px 1px at 150px 30px,     rgba(255,255,255,0.7), transparent),
+    radial-gradient(2px 2px at 90px 150px,     #fff, transparent),
+    radial-gradient(1px 1px at 200px 110px,    rgba(255,255,255,0.75), transparent),
+    radial-gradient(1px 1px at 60px 200px,     rgba(255,255,255,0.7), transparent),
+    radial-gradient(1.5px 1.5px at 180px 190px, rgba(255,255,255,0.85), transparent);
+  animation: twinkle 8s ease-in-out infinite alternate-reverse;
 }
 
 :global(body.boring) .sky { display: none; }
