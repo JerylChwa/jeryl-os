@@ -10,12 +10,10 @@ Where it lives (all git-ignored, all local only):
 
 | Path | What |
 |---|---|
-| `raw/` | copied Biome files (every app event) |
-| `screentime.db` | parsed events/sessions |
-| `dashboard.html` | old static export with real numbers (no longer generated; still ignored) |
-| `apps.json` | real app → name/category map (`apps.example.json` is the public stand-in) |
+| `screentime.db` | habit ticks, GitHub evidence, and the old phone events/sessions |
 | `sources.json` | GitHub token for the Coding habit (`sources.example.json` is the stand-in) |
-| `logs/`, `bin/` | fetch logs, compiled helper (contains an absolute path) |
+| `logs/` | server log |
+| `raw/`, `apps.json`, `bin/`, `dashboard.html` | left over from the iPhone-data days (Biome copies, real app map, old helper, old export): no longer used, still ignored |
 | `CLAUDE.local.md` | private handoff notes |
 
 Guardrails (`.githooks/`, enabled with `git config core.hooksPath .githooks`):
