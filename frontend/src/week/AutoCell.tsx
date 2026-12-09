@@ -1,21 +1,13 @@
-// A day of an automatic habit: ✓ or ✗ with a short caption. Not clickable.
-//   slept early: ✓/✗ and the phone-down time
-//   coding:      ✓ and the repo pushed to, ✗ "no push", or "not yet" today
+// A day of an automatic habit (coding, from GitHub): ✓ and the repo pushed to,
+// ✗ "no push", or "not yet" today. Not clickable.
 import type { WeekDay, WeekHabit } from "../api/types";
-import { clock12, dateLabel, repoName } from "../lib/format";
+import { dateLabel, repoName } from "../lib/format";
 import s from "./Week.module.css";
 
 export function AutoCell({ habit, day, today }: { habit: WeekHabit; day: WeekDay; today: string }) {
   const v = habit.days[day.date];
   const when = dateLabel(day.date, { weekday: "long", day: "numeric", month: "long" });
 
-  if (habit.source === "phone") {
-    if (v == null) return <span className="muted">·</span>;
-    return <Readout mark={v ? "✓" : "✗"} done={v} caption={clock12(day.put_down) || "no break"}
-                    title={`${habit.label}, ${when}: phone down ${clock12(day.put_down) || "never"}`} />;
-  }
-
-  // github
   const pushes = habit.notes[day.date];
   if (v && pushes) {
     const repos = [...new Set(pushes.map(repoName))];

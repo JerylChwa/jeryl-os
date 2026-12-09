@@ -3,14 +3,12 @@
 // the matching parts of the page reload on their own.
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "./client";
-import type { CheckResult, Habit, History, ISODate, Night, Summary, Week } from "./types";
+import type { CheckResult, Habit, History, ISODate, Week } from "./types";
 
 export const keys = {
   week: (start?: ISODate) => ["week", start ?? "current"] as const,
   history: (days: number) => ["history", days] as const,
   habits: ["habits"] as const,
-  summary: (start?: ISODate, end?: ISODate) => ["summary", start ?? "", end ?? ""] as const,
-  night: ["night"] as const,
 };
 
 // Everything that shows habit results, for invalidating after a change.
@@ -32,21 +30,6 @@ export function useHistory(days: number) {
 
 export function useHabits() {
   return useQuery({ queryKey: keys.habits, queryFn: () => api<Habit[]>("GET", "/api/habits") });
-}
-
-export function useSummary(start?: ISODate, end?: ISODate) {
-  const q = new URLSearchParams();
-  if (start) q.set("start", start);
-  if (end) q.set("end", end);
-  return useQuery({
-    queryKey: keys.summary(start, end),
-    queryFn: () => api<Summary>("GET", "/api/summary?" + q),
-  });
-}
-
-/** Last night (noon to noon). null when there's no phone data yet. */
-export function useNight() {
-  return useQuery({ queryKey: keys.night, queryFn: () => api<Night | null>("GET", "/api/night") });
 }
 
 function useInvalidate() {
@@ -87,11 +70,11 @@ export function useCheckSources() {
   });
 }
 
-// Copy new phone data, parse it and check GitHub; then reload everything.
+// The refresh button: check GitHub now, even if it was checked a minute ago; then reload everything.
 export function useRefresh() {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: () => api("POST", "/api/refresh"),
+    mutationFn: () => api<CheckResult>("POST", "/api/sources/check?force=true"),
     onSettled: () => client.invalidateQueries(),
   });
 }

@@ -28,7 +28,7 @@ export function DayCard({ hover, labels }: { hover: Hover; labels: Record<string
 function Row({ item, label }: { item: HistoryItem; label: string }) {
   const thisWeek = item.daily ? "" : `${item.week_done}/${item.week_target} this week`;
   const [mark, markClass, note] =
-    item.v === null ? ["?", s.rest, item.source === "github" ? "not checked yet" : "no phone data"]
+    item.v === null ? ["?", s.rest, "not checked yet"]
     : item.v ? ["✓", s.ok, [thisWeek, repos(item.notes)].filter(Boolean).join(", ")]
     : item.self_reported ? ["✗", s.miss, "ticked by hand, no push"]
     : item.daily ? ["✗", s.miss, ""]
