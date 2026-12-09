@@ -1,4 +1,4 @@
-// "this week." — a sentence summing up the week, then the board.
+// The week: a sentence summing it up, then the board, with ‹ › to move between weeks.
 // The week shown lives in the URL (?week=YYYY-MM-DD), so reloads keep it.
 import { useSearchParams } from "react-router-dom";
 import { useWeek } from "../api/hooks";
@@ -21,7 +21,7 @@ export function WeekSection() {
 
   if (!week.data) {
     return (
-      <Section title="this week.">
+      <Section>
         <p className="muted">{week.error ? `Couldn't load this week: ${week.error.message}` : "Loading…"}</p>
       </Section>
     );
@@ -40,16 +40,14 @@ export function WeekSection() {
   );
 
   return (
-    <Section title={isCurrent ? "this week." : "that week."} aside={nav}>
-      <p className={s.summary}><Summary w={w} isCurrent={isCurrent} /></p>
+    <Section aside={<><p className={s.summary}><Summary w={w} isCurrent={isCurrent} /></p>{nav}</>}>
       <WeekBoard week={w} />
-      <p className={s.hint}>Click a circle to tick a habit. Coding (marked auto) fills in from GitHub.</p>
     </Section>
   );
 }
 
 function Summary({ w, isCurrent }: { w: Week; isCurrent: boolean }) {
-  if (!w.habits.length) return <>No habits yet: add one with edit habits.</>;
+  if (!w.habits.length) return <>No habits tracked {isCurrent ? "this" : "that"} week.</>;
   const hits = w.habits.filter(h => h.hit).length;
   const slept = w.habits.find(h => h.id === "slept_early");
   const past = w.days.filter(d => !d.future).length;

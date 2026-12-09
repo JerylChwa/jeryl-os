@@ -7,10 +7,6 @@ export function Intro({ onEditHabits }: { onEditHabits: () => void }) {
 
   return (
     <>
-      <p className={s.lead}>
-        <em>Trying to put the phone down before midnight.</em> I tick off my habits here, GitHub
-        fills in the coding, and this page keeps score.
-      </p>
       <div className={s.status}>
         <button
           className={s.refresh}

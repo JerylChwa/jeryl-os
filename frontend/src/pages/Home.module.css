@@ -1,6 +1,4 @@
-.lead { margin: 48px 0 0; font-size: var(--s-lead); max-width: 40em; }
-.lead em { font: italic 400 var(--s-lead-em) var(--serif); }
-.status { display: flex; flex-wrap: wrap; gap: 18px; align-items: center; margin-top: 18px; font-size: 14px; color: var(--pencil); }
+.status { display: flex; flex-wrap: wrap; gap: 18px; align-items: center; margin-top: 48px; font-size: 14px; color: var(--pencil); }
 .error { color: var(--danger); }
 .refresh {
   display: inline-flex; align-items: center; gap: 6px;

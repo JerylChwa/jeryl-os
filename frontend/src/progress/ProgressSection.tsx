@@ -67,11 +67,6 @@ export function ProgressSection() {
         </div>
       </div>
       <HitRates habits={habits} />
-      <p className={s.note}>
-        Full green means every daily habit was done. Weekly habits, like Gym, add green on the days you do them
-        but don't count against the days you don't.
-        {view === "month" && " Dots are your habits in order: filled done, ring missed."} Hover a day for names.
-      </p>
       {hover && <DayCard hover={hover} labels={labels} />}
     </Section>
   );
