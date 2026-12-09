@@ -15,23 +15,29 @@
   position: absolute; width: 70vw; height: 70vw; max-width: 900px; max-height: 900px;
   border-radius: 50%; filter: blur(80px); opacity: 0.75; will-change: transform;
 }
-/* day: one cool blue family, light to deep, over paper */
-.sky span:nth-child(1) { top: -22vw; left: -14vw; background: #9db8ff; animation: drift1 36s ease-in-out infinite alternate; }
-.sky span:nth-child(2) { top: 4vw;  right: -20vw; background: #c2d0ff; animation: drift2 44s ease-in-out infinite alternate; }
-.sky span:nth-child(3) { bottom: -26vw; left: 22vw;  background: #aec2ff; animation: drift3 52s ease-in-out infinite alternate; }
+/* day = daybreak: cool sky up high, a warm sun low on the horizon */
+.sky span:nth-child(1) { top: -24vw; left: -12vw;    background: #cdd9ff; animation: drift1 36s ease-in-out infinite alternate; }
+.sky span:nth-child(2) { bottom: -14vw; left: 22vw;  background: #ffce93; animation: drift2 40s ease-in-out infinite alternate; }
+.sky span:nth-child(3) { bottom: -20vw; right: -14vw; background: #ffd6ad; animation: drift3 48s ease-in-out infinite alternate; }
 
-/* night: the same blue family, deepened */
+/* the dawn sky itself, behind the blobs (the starfield replaces it at night) */
+.sky::after {
+  content: ""; position: absolute; inset: 0;
+  background: linear-gradient(to top, #fff0db 0%, #fdeadb 15%, #f1f0ff 50%, #e7ecff 100%);
+}
+
+/* night: the after-hours blue family, with its own corner positions */
 :global(body.dark) .sky span { opacity: 0.62; filter: blur(110px); }
-:global(body.dark) .sky span:nth-child(1) { background: #2f44a6; }
-:global(body.dark) .sky span:nth-child(2) { background: #26519e; }
-:global(body.dark) .sky span:nth-child(3) { background: #2a3f8e; }
+:global(body.dark) .sky span:nth-child(1) { top: -22vw; left: -14vw; right: auto; bottom: auto; background: #2f44a6; }
+:global(body.dark) .sky span:nth-child(2) { top: 4vw; right: -20vw; left: auto; bottom: auto; background: #26519e; }
+:global(body.dark) .sky span:nth-child(3) { bottom: -26vw; left: 22vw; top: auto; right: auto; background: #2a3f8e; }
 
-/* the glow that rides the cursor: a small, tight pool of the same blue */
+/* the glow that rides the cursor: warm sunlight by day, cool moonlight by night */
 .glow {
   position: absolute; inset: 0;
-  background: radial-gradient(240px circle at calc(var(--mx) * 100%) calc(var(--my) * 100%),
-    #a6bfff, transparent 55%);
-  opacity: 0.55; mix-blend-mode: multiply;
+  background: radial-gradient(260px circle at calc(var(--mx) * 100%) calc(var(--my) * 100%),
+    #ffcf8c, transparent 55%);
+  opacity: 0.85; mix-blend-mode: soft-light;
 }
 :global(body.dark) .glow {
   background: radial-gradient(260px circle at calc(var(--mx) * 100%) calc(var(--my) * 100%),
