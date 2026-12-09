@@ -1,9 +1,8 @@
-.nav { display: inline-flex; gap: 10px; align-items: center; font-size: 14px; color: var(--pencil); }
+.nav { margin-left: auto; display: inline-flex; gap: 10px; align-items: center; font-size: 14px; color: var(--pencil); }
 /* fixed width, so the arrows stay put whatever the dates */
 .range { min-width: 8.5em; text-align: center; font-variant-numeric: tabular-nums; }
-.summary { color: var(--pencil); margin: 0 0 18px; font-size: var(--s-md); }
+.summary { color: var(--pencil); margin: 0; font-size: var(--s-md); }
 .summary b { color: var(--ink); font-weight: 600; }
-.hint { color: var(--pencil); font-size: var(--s-sm); margin: 18px 0 0; }
 
 .board { border-collapse: separate; border-spacing: 6px 0; table-layout: fixed; margin-left: -6px; width: calc(100% + 12px); }
 .labelCol { width: 210px; }

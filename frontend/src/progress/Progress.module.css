@@ -7,7 +7,6 @@
 .cardFoot b { color: var(--ink); font-weight: 600; }
 .legend { display: flex; gap: 3px; align-items: center; }
 .legend i { width: 11px; height: 11px; border-radius: 3px; display: inline-block; }
-.note { color: var(--pencil); font-size: var(--s-sm); margin: 28px 0 0; max-width: 70ch; }
 
 /* green levels: 0 nothing done ... 4 every expected habit done */
 .l0, .none { background: var(--tile); }

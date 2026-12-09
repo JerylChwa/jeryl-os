@@ -2,12 +2,12 @@
 import type { CSSProperties, ReactNode } from "react";
 import s from "./ui.module.css";
 
-/** Lowercase italic serif section title ("progress.") with an optional right-hand slot. */
-export function Section({ title, aside, children }: { title: string; aside?: ReactNode; children: ReactNode }) {
+/** A section: an optional lowercase italic serif title ("progress.") and an optional right-hand slot. */
+export function Section({ title, aside, children }: { title?: string; aside?: ReactNode; children: ReactNode }) {
   return (
     <section className={s.section}>
       <div className={s.head}>
-        <h2 className={s.title}>{title}</h2>
+        {title && <h2 className={s.title}>{title}</h2>}
         {aside}
       </div>
       {children}
