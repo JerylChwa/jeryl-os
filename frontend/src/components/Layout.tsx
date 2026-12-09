@@ -10,6 +10,9 @@ export function Layout({ children }: { children: ReactNode }) {
 
   return (
     <div className="page">
+      <div className={s.sky} aria-hidden="true">
+        <span /><span /><span />
+      </div>
       <header className={s.top}>
         <div className={s.brand}>
           <Link to="/" className={s.name}>jeryl-os</Link>
