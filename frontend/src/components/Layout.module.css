@@ -1,3 +1,48 @@
+/*
+  "After Hours" backdrop: a few big, soft, slowly drifting colour washes behind
+  everything, plus a faint starfield at night. Fixed to the viewport, never
+  catches clicks, and sits below the page (z-index -1). Off in boring mode;
+  the drift freezes under prefers-reduced-motion (base.css kills animation).
+*/
+.sky { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
+.sky span {
+  position: absolute; width: 70vw; height: 70vw; max-width: 900px; max-height: 900px;
+  border-radius: 50%; filter: blur(90px); opacity: 0.5; will-change: transform;
+}
+/* day: pale warm/cool washes over paper */
+.sky span:nth-child(1) { top: -22vw; left: -14vw; background: #cfd8ff; animation: drift1 36s ease-in-out infinite alternate; }
+.sky span:nth-child(2) { top: 4vw;  right: -20vw; background: #ffe2cc; animation: drift2 44s ease-in-out infinite alternate; }
+.sky span:nth-child(3) { bottom: -26vw; left: 22vw;  background: #e2d4ff; animation: drift3 52s ease-in-out infinite alternate; }
+
+/* night: deeper indigo / plum / blue, a touch stronger */
+:global(body.dark) .sky span { opacity: 0.55; filter: blur(110px); }
+:global(body.dark) .sky span:nth-child(1) { background: #3b4bb0; }
+:global(body.dark) .sky span:nth-child(2) { background: #5c3a92; }
+:global(body.dark) .sky span:nth-child(3) { background: #214f94; }
+
+/* a faint, slowly twinkling starfield, night only */
+:global(body.dark) .sky::after {
+  content: ""; position: absolute; inset: 0; opacity: 0.5;
+  background-image:
+    radial-gradient(1.5px 1.5px at 12% 18%, #fff, transparent),
+    radial-gradient(1.5px 1.5px at 78% 12%, #fff, transparent),
+    radial-gradient(1px 1px   at 42% 32%, #fff, transparent),
+    radial-gradient(1px 1px   at 64% 48%, #fff, transparent),
+    radial-gradient(1.5px 1.5px at 24% 62%, #fff, transparent),
+    radial-gradient(1px 1px   at 88% 70%, #fff, transparent),
+    radial-gradient(1px 1px   at 54% 82%, #fff, transparent),
+    radial-gradient(1.5px 1.5px at 8% 88%, #fff, transparent),
+    radial-gradient(1px 1px   at 34% 94%, #fff, transparent);
+  animation: twinkle 7s ease-in-out infinite alternate;
+}
+
+:global(body.boring) .sky { display: none; }
+
+@keyframes drift1 { from { transform: translate(0, 0) scale(1); } to { transform: translate(8vw, 6vw) scale(1.12); } }
+@keyframes drift2 { from { transform: translate(0, 0) scale(1); } to { transform: translate(-7vw, 9vw) scale(1.08); } }
+@keyframes drift3 { from { transform: translate(0, 0) scale(1); } to { transform: translate(6vw, -8vw) scale(1.1); } }
+@keyframes twinkle { from { opacity: 0.3; } to { opacity: 0.65; } }
+
 .top { display: flex; justify-content: space-between; align-items: flex-start; gap: 24px; }
 .brand { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 8px; }
 .name { font: 400 30px/1 var(--serif); text-decoration: none; color: var(--ink); }
