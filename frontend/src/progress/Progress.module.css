@@ -1,4 +1,9 @@
-.card { border: 1px solid var(--rule); border-radius: 14px; padding: 22px 22px 16px; position: relative; }
+.card {
+  border: 1px solid var(--rule); border-radius: 14px; padding: 22px 22px 16px; position: relative;
+  background: var(--paper);
+  box-shadow: 0 1px 2px rgba(17, 18, 30, 0.04), 0 14px 34px -22px rgba(17, 18, 30, 0.35);
+}
+:global(body.dark) .card { box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 18px 40px -22px rgba(0, 0, 0, 0.6); }
 .cardFoot {
   display: flex; justify-content: space-between; align-items: center; gap: 16px;
   margin-top: 16px; padding-top: 14px; border-top: 1px dashed var(--rule);
@@ -22,9 +27,11 @@
 .day {
   height: 82px; border-radius: 8px; padding: 8px 10px;
   display: flex; flex-direction: column; justify-content: space-between;
-  font-size: var(--s-sm); transition: transform 0.15s;
+  font-size: var(--s-sm); transition: transform 0.15s ease, box-shadow 0.15s ease;
 }
-.day:hover { transform: translateY(-2px); }
+.day:hover { transform: translateY(-3px); box-shadow: 0 10px 20px -10px rgba(17, 18, 30, 0.4); }
+:global(body.dark) .day:hover { box-shadow: 0 12px 24px -10px rgba(0, 0, 0, 0.7); }
+@media (prefers-reduced-motion: reduce) { .day, .day:hover { transition: none; transform: none; box-shadow: none; } }
 .dayNum { align-self: flex-end; font-weight: 600; }
 .dots { display: flex; gap: 3px; }
 .dots i { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
