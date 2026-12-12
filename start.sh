@@ -7,10 +7,12 @@ set -eu
 SOCK=/var/run/tailscale/tailscaled.sock
 
 # --- Tailscale: join the tailnet and serve the app only to your devices ----
-# Userspace networking needs no special kernel privileges. State lives on the
-# mounted volume, so the machine stays the same node across restarts.
+# Userspace networking needs no special kernel privileges. --statedir (not a bare
+# --state file) keeps state AND a var root on the mounted volume, which is where
+# `tailscale serve` stores the HTTPS certificate. The node stays the same across
+# restarts because the state file lives in that directory.
 /usr/sbin/tailscaled \
-  --state=/data/tailscaled.state \
+  --statedir=/data \
   --socket="$SOCK" \
   --tun=userspace-networking &
 
