@@ -2,13 +2,14 @@
 
 A personal habit tracker. You tick off habits on a local web app; the Coding habit fills itself in from your GitHub pushes. It keeps everything in SQLite and shows a week board and a month or year of progress. The front end is React + TypeScript.
 
-Everything runs on one Mac, for one user. Nothing is exposed to the network; the only outbound requests go to the GitHub API.
+By default everything runs on one Mac, for one user, with nothing exposed to the network; the only outbound requests go to the GitHub API. It can also be [hosted](#hosting) on a server and reached privately from your own devices over Tailscale.
 
 - [Architecture](#architecture)
 - [Components](#components)
 - [Design decisions](#design-decisions)
 - [Privacy](#privacy)
 - [Setup and usage](#setup-and-usage)
+- [Hosting](#hosting)
 - [Project layout](#project-layout)
 - [Limitations](#limitations)
 - [History: the iPhone data](#history-the-iphone-data)
@@ -148,14 +149,14 @@ screentime.db ──SQLite backup API──▶ snapshot ──gzip──▶ iClo
               (consistent while in use)                  (last 30 kept)
 ```
 
-The destination can be overridden with `JERYL_OS_BACKUP_DIR`. To restore: `gunzip -c <backup> > screentime.db`.
+The destination can be overridden with `JERYL_OS_BACKUP_DIR`. To restore: `gunzip -c <backup> > screentime.db`. When [hosted](#hosting), these daily snapshots go to the server's volume and Litestream additionally streams every change to Cloudflare R2.
 
 ## Design decisions
 
 | Decision | Rationale | Revisit when |
 |---|---|---|
-| **SQLite, not a database server** | Single user and writer, a few rows a day. SQLite handles millions with no process, credentials or migrations to manage, and backups are a file copy. | Several machines or processes need to write concurrently (e.g. a hosted version) |
-| **No Docker** | One machine, one user; scheduling (launchd) is macOS-specific. | Deploying to a server |
+| **SQLite, not a database server** | Single user and writer, a few rows a day. SQLite handles millions with no process, credentials or migrations to manage, and backups are a file copy. Hosting keeps one writer and adds Litestream for off-box replication. | Several machines or processes need to write concurrently |
+| **No Docker for local use** | On the Mac it's a venv plus launchd, which is simpler and macOS-native. [Hosting](#hosting) uses a container, since a server needs one. | n/a |
 | **launchd, not cron** | launchd is the supported macOS service manager. It catches up after sleep, restarts crashed services and starts them at login. | n/a |
 | **Tick by hand, not read off the phone** | The iPhone data arrived too unreliably to trust (see [History](#history-the-iphone-data)). A tick takes a second and is always right. | A reliable phone data source turns up |
 | **React + TypeScript, served by the same server** | Components and types are easier to review than one large HTML file, and the design needed more structure than vanilla JS gave. Serving the build from `server.py` keeps one origin, so no CORS. | n/a |
@@ -226,6 +227,20 @@ cp sources.example.json sources.json && chmod 600 sources.json   # paste the tok
 | `JERYL_OS_PORT` | `8765` | server port |
 | `JERYL_OS_BACKUP_DIR` | iCloud Drive/jeryl-os-backups | backup location |
 | `JERYL_OS_SOURCES` | `./sources.json` | GitHub token file |
+| `JERYL_OS_ALLOWED_HOST` | (unset) | extra Host/origin to trust when hosted (e.g. the Tailscale name) |
+| `JERYL_OS_GITHUB_TOKEN` | (unset) | GitHub token from the environment, instead of `sources.json` |
+
+## Hosting
+
+jeryl-os can run on a server instead of your Mac, reachable only from your own devices over Tailscale, with the database continuously backed up to Cloudflare R2. The app is never exposed publicly, so there is no login to build. See **[DEPLOY.md](DEPLOY.md)** for the full walkthrough; in outline:
+
+```
+  your Mac / phone ──(Tailscale)──▶ Fly machine ─ uvicorn (private, 127.0.0.1)
+   (Tailscale app)                    │           ─ litestream ──▶ Cloudflare R2
+                                      └ volume /data (screentime.db + gz backups)
+```
+
+`Dockerfile`, `start.sh`, `fly.toml` and `litestream.yml` support this; none of them affect local use. The Tailscale node name is set with `TS_HOSTNAME` (default `jeryl-os`). Secrets (GitHub token, Tailscale key, R2 keys) are set as Fly secrets, never committed.
 
 ## Project layout
 
@@ -253,6 +268,12 @@ frontend/                 React + TypeScript front end (Vite), built to frontend
 dashboard.sh              open the page
 sources.example.json      template for sources.json (GitHub token)
 requirements.txt          Python dependencies (FastAPI, uvicorn)
+Dockerfile                image for hosting: front end + app + Tailscale + Litestream
+start.sh                  hosted entry point (Tailscale up, restore, run under Litestream)
+fly.toml                  Fly.io app, volume mount, always-on machine
+litestream.yml            replicate screentime.db to Cloudflare R2
+DEPLOY.md                 remote hosting walkthrough
+.dockerignore             keeps personal data and local files out of the image
 launchd/
   install.sh              sets up venv, builds the front end, installs the server agent
 .githooks/                privacy checks for commits and pushes

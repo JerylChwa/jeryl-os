@@ -33,6 +33,8 @@ Rules:
 4. Use relative paths in committed files; generate absolute ones at install time.
 5. If anything personal is ever pushed, stop and tell the owner: it needs a history
    rewrite + force push, not just a follow-up commit.
+6. Hosting secrets (GitHub token, Tailscale key, R2 keys) live as Fly secrets /
+   environment variables, never in the repo; committed files carry only placeholders.
 
 ## Workflow: one branch and pull request per request
 
