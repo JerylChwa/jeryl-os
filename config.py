@@ -3,7 +3,9 @@
   screentime.db   all data. $SCREENTIME_DB points elsewhere, e.g. to test on a copy.
   sources.json    {"github": {"token": "..."}}. Git-ignored. $JERYL_OS_SOURCES overrides.
 
-sources.json is read on every check, so edits apply without a restart.
+sources.json is read on every check, so edits apply without a restart. A secret can
+also come from the environment as $JERYL_OS_<SOURCE>_<KEY> (e.g. $JERYL_OS_GITHUB_TOKEN),
+which takes precedence and is how secrets are supplied when the app is hosted.
 """
 import json
 import os
@@ -19,7 +21,14 @@ def _read_json(path: str) -> dict:
 
 
 def secret(source: str, key: str) -> str | None:
-    """A value from sources.json, e.g. secret("github", "token"); None if not set up."""
+    """A secret, e.g. secret("github", "token"); None if not set up.
+
+    Checks $JERYL_OS_<SOURCE>_<KEY> first (used when hosted, where secrets are
+    environment variables), then sources.json (used locally).
+    """
+    env = os.environ.get(f"JERYL_OS_{source.upper()}_{key.upper()}")
+    if env:
+        return env
     try:
         return (_read_json(SOURCES).get(source) or {}).get(key) or None
     except (OSError, ValueError):

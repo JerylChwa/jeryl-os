@@ -1,0 +1,25 @@
+# Fly.io config for jeryl-os. There is deliberately NO [http_service]: the app
+# is never exposed on Fly's public edge. It is reachable only over Tailscale,
+# so the machine just runs continuously. See DEPLOY.md for the full setup.
+
+app = "jeryl-os"            # must be globally unique on Fly; add a suffix if taken
+primary_region = "iad"      # change to your nearest region, e.g. sin, nrt, lhr
+
+[build]
+  dockerfile = "Dockerfile"
+
+[env]
+  SCREENTIME_DB = "/data/screentime.db"
+  JERYL_OS_BACKUP_DIR = "/data/backups"
+  TS_HOSTNAME = "jeryl-os"
+  LITESTREAM_BUCKET = "jeryl-os-backups"
+  # JERYL_OS_ALLOWED_HOST, TS_AUTHKEY, LITESTREAM_*, JERYL_OS_GITHUB_TOKEN
+  # are secrets — set with `fly secrets set` (see DEPLOY.md), never here.
+
+[mounts]
+  source = "jeryl_os_data"
+  destination = "/data"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "512mb"
