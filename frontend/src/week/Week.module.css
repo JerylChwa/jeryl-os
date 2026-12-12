@@ -4,6 +4,9 @@
 .summary { color: var(--pencil); margin: 0; font-size: var(--s-md); }
 .summary b { color: var(--ink); font-weight: 600; }
 
+/* the board is dense; on a narrow screen it scrolls sideways inside this box
+   rather than forcing the whole page wider than the viewport */
+.boardWrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
 .board { border-collapse: separate; border-spacing: 6px 0; table-layout: fixed; margin-left: -6px; width: calc(100% + 12px); }
 .labelCol { width: 210px; }
 .weekCol { width: 80px; }
@@ -61,4 +64,20 @@
 @media (prefers-reduced-motion: reduce) {
   .tick, .tick:hover, .tick:active { transition: none; transform: none; }
   .pop, .pop .check { animation: none; }
+}
+
+/* phones: shrink the columns so the whole week fits without sideways scroll */
+@media (max-width: 640px) {
+  .board { margin-left: 0; width: 100%; border-spacing: 3px 0; }
+  .labelCol { width: 96px; }
+  .weekCol { width: 34px; }
+  .board thead th { font-size: 11px; }
+  .board tbody th { font-size: 13px; white-space: normal; line-height: 1.2; }
+  .board tbody th small { font-size: 10px; }
+  .board td.wk { font-size: 12px; }
+  .tick { width: 22px; height: 22px; border-width: 1.5px; }
+  .readout { font-size: 10px; }
+  .readout b { font-size: 13px; }
+  .readout small { max-width: 42px; }
+  .nav { font-size: 13px; }
 }
