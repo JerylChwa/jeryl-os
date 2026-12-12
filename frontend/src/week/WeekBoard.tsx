@@ -14,6 +14,7 @@ export function WeekBoard({ week }: { week: Week }) {
   );
 
   return (
+    <div className={s.boardWrap}>
     <table className={s.board}>
       <colgroup>
         <col className={s.labelCol} />
@@ -35,6 +36,7 @@ export function WeekBoard({ week }: { week: Week }) {
         {week.habits.map(h => <HabitRow key={h.id} habit={h} week={week} cell={cell} />)}
       </tbody>
     </table>
+    </div>
   );
 }
 

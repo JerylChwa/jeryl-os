@@ -28,6 +28,10 @@ a:hover, .link:hover { text-decoration-color: currentColor; }
 :focus-visible { outline: 2px solid var(--pen); outline-offset: 3px; border-radius: 4px; }
 .muted { color: var(--pencil); }
 .page { max-width: 960px; margin: 0 auto; padding: 72px 32px 120px; position: relative; }
+@media (max-width: 640px) {
+  :root { --s-title: 32px; }
+  .page { padding: 40px 16px 80px; }
+}
 @media (prefers-reduced-motion: reduce) {
   * { animation: none !important; transition: none !important; }
 }

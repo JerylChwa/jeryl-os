@@ -22,7 +22,9 @@
 .l4 { background: var(--leaf); color: var(--paper); }
 
 /* month calendar */
-.month { display: grid; grid-template-columns: repeat(7, 1fr); gap: 8px; position: relative; }
+/* minmax(0,…) lets the day columns shrink below their content's min width; with
+   plain 1fr a narrow phone can't fit 7 cells and the whole page is forced wider */
+.month { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; position: relative; }
 .weekday { font-size: var(--s-xs); color: var(--pencil); text-align: center; }
 .day {
   height: 82px; border-radius: 8px; padding: 8px 10px;
@@ -68,3 +70,15 @@
 .ok { color: var(--leaf); }
 .miss { color: var(--danger); }
 .rest, .faint { opacity: 0.6; }
+
+/* phones: shorter calendar cells, 3-up hit rates, roomier card */
+@media (max-width: 640px) {
+  .card { padding: 16px 13px 12px; }
+  .month { gap: 5px; }
+  .day { height: 58px; padding: 6px 6px; border-radius: 6px; }
+  .dots { gap: 2px; flex-wrap: wrap; }
+  .dots i { width: 5px; height: 5px; }
+  .cardFoot { flex-direction: column; align-items: flex-start; gap: 8px; }
+  .rates { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px 14px; margin-top: 24px; }
+  .rateBig { font-size: 34px; margin: 6px 0 2px; }
+}
