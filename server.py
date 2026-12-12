@@ -32,7 +32,14 @@ import github
 
 PORT = int(os.environ.get("JERYL_OS_PORT", "8765"))
 LOCAL_HOSTS = ["127.0.0.1", "localhost"]
+# When hosted, the browser addresses the app by its public name (e.g. the
+# Tailscale MagicDNS name), so that host and its https origin must be trusted
+# too. Unset locally, so nothing changes there.
+ALLOWED_HOST = os.environ.get("JERYL_OS_ALLOWED_HOST")
+ALLOWED_HOSTS = LOCAL_HOSTS + ([ALLOWED_HOST] if ALLOWED_HOST else [])
 OWN_ORIGINS = {f"http://{host}:{PORT}" for host in LOCAL_HOSTS}
+if ALLOWED_HOST:
+    OWN_ORIGINS |= {f"https://{ALLOWED_HOST}", f"http://{ALLOWED_HOST}"}
 DIST = os.path.join(config.HERE, "frontend", "dist")      # the built front end (npm run build)
 
 
@@ -51,12 +58,14 @@ app = FastAPI(title="jeryl-os", description="Local API: habits and the GitHub ch
 
 
 # ---- security -------------------------------------------------------------
-# The server only listens on 127.0.0.1, but other websites open in your browser
-# can still send requests to it. Three rules stop them doing harm:
+# The server listens on 127.0.0.1 (reached directly when local, or proxied by
+# Tailscale when hosted). Other websites open in your browser can still send
+# requests to it. Three rules stop them doing harm:
 
-# 1. Only answer requests addressed to this machine by name. Stops DNS rebinding,
-#    where a website points its own domain at 127.0.0.1 to read local servers.
-app.add_middleware(TrustedHostMiddleware, allowed_hosts=LOCAL_HOSTS)
+# 1. Only answer requests addressed to this machine by a known name. Stops DNS
+#    rebinding, where a website points its own domain at 127.0.0.1 to read local
+#    servers. ALLOWED_HOSTS adds the public name when hosted.
+app.add_middleware(TrustedHostMiddleware, allowed_hosts=ALLOWED_HOSTS)
 
 
 @app.middleware("http")

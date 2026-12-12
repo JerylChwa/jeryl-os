@@ -1,0 +1,26 @@
+# Keep personal data and local junk out of the build context and the image.
+.git
+.venv
+__pycache__
+*.pyc
+
+# personal / secret (also git-ignored)
+screentime.db
+screentime.db-wal
+screentime.db-shm
+*.db
+*.db.gz
+sources.json
+CLAUDE.local.md
+logs
+raw
+apps.json
+.screenshots
+
+# rebuilt inside the image
+frontend/node_modules
+frontend/dist
+
+# leftovers from the old phone-data days
+bin
+_to_delete

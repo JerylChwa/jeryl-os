@@ -1,0 +1,14 @@
+# Continuous replication of screentime.db to an S3-compatible bucket
+# (Cloudflare R2). All values come from the environment, set as Fly secrets so
+# no credentials live in the repo. See DEPLOY.md.
+dbs:
+  - path: ${SCREENTIME_DB}
+    replicas:
+      - type: s3
+        endpoint: ${LITESTREAM_ENDPOINT}        # https://<account-id>.r2.cloudflarestorage.com
+        bucket: ${LITESTREAM_BUCKET}
+        path: screentime
+        region: auto
+        force-path-style: true
+        access-key-id: ${LITESTREAM_ACCESS_KEY_ID}
+        secret-access-key: ${LITESTREAM_SECRET_ACCESS_KEY}
